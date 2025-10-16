@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../widgets/bottom_nav_bar.dart';
+// import '../widgets/bottom_nav_bar.dart';
 import 'network.dart';
 
 class LandingPage extends StatefulWidget {
@@ -81,7 +81,7 @@ class _LandingPageState extends State<LandingPage> {
           ],
         ),
       ),
-      bottomNavigationBar: const BottomNavBar(currentIndex: 0),
+      // bottomNavigationBar: const BottomNavBar(currentIndex: 0),
     );
   }
   Widget _buildTopBar() {
@@ -166,6 +166,5 @@ class _LandingPageState extends State<LandingPage> {
     );
   }
 
-  
   
 }
