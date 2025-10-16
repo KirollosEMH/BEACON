@@ -74,20 +74,20 @@ class _LandingPageState extends State<LandingPage> {
             // Top Bar
             _buildTopBar(),
 
-            // Main Content - Make scrollable
+            // Main Content - Fixed layout (no scrolling)
             Expanded(
-              child: SingleChildScrollView(
+              child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppTheme.spaceXl,
                 ),
                 child: Column(
                   children: [
-                    const SizedBox(height: AppTheme.spaceXl),
+                    const SizedBox(height: AppTheme.spaceSm),
 
                     // BEACON Branding
                     _buildBranding(),
 
-                    const SizedBox(height: AppTheme.spaceXxl),
+                    const SizedBox(height: AppTheme.spaceSm),
 
                     // Join Card
                     _buildActionCard(
@@ -104,7 +104,7 @@ class _LandingPageState extends State<LandingPage> {
                       },
                     ),
 
-                    const SizedBox(height: AppTheme.spaceXl),
+                    const SizedBox(height: AppTheme.spaceMd),
 
                     // Initiate Card
                     _buildActionCard(
@@ -121,25 +121,29 @@ class _LandingPageState extends State<LandingPage> {
                       },
                     ),
 
-                    const SizedBox(height: AppTheme.spaceXxl),
+                    const SizedBox(height: AppTheme.spaceSm),
 
-                    // Notifications Section
+                    // Notifications Section (limited to 2)
                     if (notifications.isNotEmpty) _buildNotificationsList(),
 
-                    // Bottom hint text - moved to the end
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: AppTheme.spaceLg,
-                        top: AppTheme.spaceXxl,
-                      ),
-                      child: Text(
-                        'Say: "join" or "send: Need assistance"',
-                        style: AppTheme.caption,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                    // Push remaining content to bottom
+                    const Spacer(),
                   ],
                 ),
+              ),
+            ),
+
+            // Bottom hint text - always just above navbar
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppTheme.spaceXl,
+                right: AppTheme.spaceXl,
+                bottom: AppTheme.spaceXs,
+              ),
+              child: Text(
+                'Say: "join" or "send: Need assistance"',
+                style: AppTheme.caption,
+                textAlign: TextAlign.center,
               ),
             ),
           ],
@@ -348,40 +352,48 @@ class _LandingPageState extends State<LandingPage> {
   }
 
   Widget _buildNotificationsList() {
+    const maxVisibleNotifications = 2;
+    final visibleNotifications = notifications
+        .take(maxVisibleNotifications)
+        .toList();
+    final hasMore = notifications.length > maxVisibleNotifications;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         // Header
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Recent Notifications',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            TextButton(
+        const Text(
+          'Recent Notifications',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+
+        const SizedBox(height: AppTheme.spaceSm),
+
+        // Notifications list (show max 2)
+        ...visibleNotifications.map((notification) {
+          return _buildNotificationCard(notification);
+        }).toList(),
+
+        // Show More button if there are more notifications
+        if (hasMore)
+          Center(
+            child: TextButton.icon(
               onPressed: _showNotifications,
-              child: const Text(
-                'View All',
-                style: TextStyle(
+              icon: const Icon(Icons.expand_more, color: AppTheme.primaryRed),
+              label: Text(
+                'Show ${notifications.length - maxVisibleNotifications} More',
+                style: const TextStyle(
                   color: AppTheme.primaryRed,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-          ],
-        ),
-
-        const SizedBox(height: AppTheme.spaceMd),
-
-        // Notifications list (show max 3)
-        ...notifications.take(3).map((notification) {
-          return _buildNotificationCard(notification);
-        }).toList(),
+          ),
       ],
     );
   }
