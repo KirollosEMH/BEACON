@@ -81,7 +81,7 @@ class _LandingPageState extends State<LandingPage> {
           ],
         ),
       ),
-      // bottomNavigationBar: const BottomNavBar(currentIndex: 0),
+      bottomNavigationBar: const BottomNavBar(currentIndex: 0),
     );
   }
 
