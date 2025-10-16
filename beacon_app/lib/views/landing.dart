@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-// import '../widgets/bottom_nav_bar.dart';
+import '../widgets/bottom_nav_bar.dart';
 import 'network.dart';
 
 class LandingPage extends StatefulWidget {
@@ -18,7 +18,7 @@ class _LandingPageState extends State<LandingPage> {
         child: Column(
           children: [
             // Top Bar
-            // _buildTopBar(),
+            _buildTopBar(),
 
             // Main Content
             Expanded(
@@ -28,41 +28,41 @@ class _LandingPageState extends State<LandingPage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     // BEACON Branding
-                    // _buildBranding(),
+                    _buildBranding(),
 
                     const SizedBox(height: 32),
 
                     // Join Card
-                    // _buildActionCard(
-                    //   title: 'Join',
-                    //   subtitle: 'join an existing emergency\ncommunication',
-                    //   icon: Icons.group_add,
-                    //   onTap: () {
-                    //     Navigator.push(
-                    //       context,
-                    //       MaterialPageRoute(
-                    //         builder: (context) => const NetworkPage(),
-                    //       ),
-                    //     );
-                    //   },
-                    // ),
+                    _buildActionCard(
+                      title: 'Join',
+                      subtitle: 'join an existing emergency\ncommunication',
+                      icon: Icons.group_add,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const NetworkPage(),
+                          ),
+                        );
+                      },
+                    ),
 
                     const SizedBox(height: 24),
 
                     // Initiate Card
-                    // _buildActionCard(
-                    //   title: 'Initiate',
-                    //   subtitle: 'Start a new\ncommunication',
-                    //   icon: Icons.add,
-                    //   onTap: () {
-                    //     Navigator.push(
-                    //       context,
-                    //       MaterialPageRoute(
-                    //         builder: (context) => const NetworkPage(),
-                    //       ),
-                    //     );
-                    //   },
-                    // ),
+                    _buildActionCard(
+                      title: 'Initiate',
+                      subtitle: 'Start a new\ncommunication',
+                      icon: Icons.add,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const NetworkPage(),
+                          ),
+                        );
+                      },
+                    ),
 
                     const Spacer(),
 
@@ -84,6 +84,7 @@ class _LandingPageState extends State<LandingPage> {
       // bottomNavigationBar: const BottomNavBar(currentIndex: 0),
     );
   }
+
   Widget _buildTopBar() {
     return Container(
       padding: const EdgeInsets.all(16.0),
@@ -289,6 +290,4 @@ class _LandingPageState extends State<LandingPage> {
       ],
     );
   }
-  
-  
 }
