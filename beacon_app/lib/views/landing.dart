@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/notifications_popup.dart';
+import '../models/notification_item.dart';
+import '../theme/app_theme.dart';
 import 'network.dart';
 
 class LandingPage extends StatefulWidget {
@@ -10,27 +13,81 @@ class LandingPage extends StatefulWidget {
 }
 
 class _LandingPageState extends State<LandingPage> {
+  // Sample notifications - Replace with actual data from your backend
+  List<NotificationItem> notifications = [
+    NotificationItem(
+      id: '1',
+      title: 'Emergency Alert',
+      message: 'New emergency communication initiated in your area',
+      timestamp: DateTime.now().subtract(const Duration(minutes: 5)),
+      type: NotificationType.emergency,
+      isRead: false,
+    ),
+    NotificationItem(
+      id: '2',
+      title: 'New Device Connected',
+      message: '3 new devices joined the network',
+      timestamp: DateTime.now().subtract(const Duration(hours: 2)),
+      type: NotificationType.device,
+      isRead: false,
+    ),
+    NotificationItem(
+      id: '3',
+      title: 'System Update',
+      message: 'BEACON app has been updated to version 2.0',
+      timestamp: DateTime.now().subtract(const Duration(days: 1)),
+      type: NotificationType.info,
+      isRead: true,
+    ),
+  ];
+
+  int get unreadCount => notifications.where((n) => !n.isRead).length;
+
+  void _showNotifications() {
+    NotificationsPopup.show(
+      context,
+      notifications: notifications,
+      onClearAll: () {
+        setState(() {
+          notifications.clear();
+        });
+        Navigator.pop(context);
+      },
+      onMarkAsRead: (id) {
+        setState(() {
+          final index = notifications.indexWhere((n) => n.id == id);
+          if (index != -1) {
+            notifications[index] = notifications[index].copyWith(isRead: true);
+          }
+        });
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.white,
       body: SafeArea(
         child: Column(
           children: [
             // Top Bar
             _buildTopBar(),
 
-            // Main Content
+            // Main Content - Make scrollable
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.spaceXl,
+                ),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    const SizedBox(height: AppTheme.spaceXl),
+
                     // BEACON Branding
                     _buildBranding(),
 
-                    const SizedBox(height: 32),
+                    const SizedBox(height: AppTheme.spaceXxl),
 
                     // Join Card
                     _buildActionCard(
@@ -47,7 +104,7 @@ class _LandingPageState extends State<LandingPage> {
                       },
                     ),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppTheme.spaceXl),
 
                     // Initiate Card
                     _buildActionCard(
@@ -64,14 +121,21 @@ class _LandingPageState extends State<LandingPage> {
                       },
                     ),
 
-                    const Spacer(),
+                    const SizedBox(height: AppTheme.spaceXxl),
 
-                    // Bottom hint text
+                    // Notifications Section
+                    if (notifications.isNotEmpty) _buildNotificationsList(),
+
+                    // Bottom hint text - moved to the end
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 16.0),
+                      padding: const EdgeInsets.only(
+                        bottom: AppTheme.spaceLg,
+                        top: AppTheme.spaceXxl,
+                      ),
                       child: Text(
                         'Say: "join" or "send: Need assistance"',
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                        style: AppTheme.caption,
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ],
@@ -87,40 +151,58 @@ class _LandingPageState extends State<LandingPage> {
 
   Widget _buildTopBar() {
     return Container(
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.all(AppTheme.spaceLg),
       child: Row(
         children: [
           // Bell icon with notification badge
-          Stack(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.red[400],
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.notifications,
-                  color: Colors.white,
-                  size: 24,
-                ),
-              ),
-              Positioned(
-                right: 0,
-                top: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
+          InkWell(
+            onTap: _showNotifications,
+            borderRadius: BorderRadius.circular(AppTheme.radiusCircle),
+            child: Stack(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.spaceMd),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryRed,
                     shape: BoxShape.circle,
                   ),
-                  constraints: const BoxConstraints(minWidth: 8, minHeight: 8),
+                  child: const Icon(
+                    Icons.notifications,
+                    color: AppTheme.white,
+                    size: AppTheme.iconMd,
+                  ),
                 ),
-              ),
-            ],
+                if (unreadCount > 0)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(AppTheme.spaceXs),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.accentRed,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Center(
+                        child: Text(
+                          unreadCount > 9 ? '9+' : '$unreadCount',
+                          style: const TextStyle(
+                            color: AppTheme.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
 
-          const SizedBox(width: 12),
+          const SizedBox(width: AppTheme.spaceMd),
 
           // Nearby Devices info
           Expanded(
@@ -131,17 +213,24 @@ class _LandingPageState extends State<LandingPage> {
                   'Nearby Devices',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.black87,
+                    color: AppTheme.textPrimary,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 Row(
                   children: [
-                    Icon(Icons.location_on, size: 14, color: Colors.grey[700]),
-                    const SizedBox(width: 4),
-                    Text(
+                    const Icon(
+                      Icons.location_on,
+                      size: 14,
+                      color: AppTheme.mediumGray,
+                    ),
+                    const SizedBox(width: AppTheme.spaceXs),
+                    const Text(
                       '10 Devices',
-                      style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -151,15 +240,15 @@ class _LandingPageState extends State<LandingPage> {
 
           // Bell icon (right side)
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(AppTheme.spaceMd),
             decoration: BoxDecoration(
-              color: Colors.grey[200],
+              color: AppTheme.veryLightGray,
               shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.notifications_outlined,
-              color: Colors.black87,
-              size: 24,
+              color: AppTheme.textPrimary,
+              size: AppTheme.iconMd,
             ),
           ),
         ],
@@ -175,66 +264,42 @@ class _LandingPageState extends State<LandingPage> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(AppTheme.radiusXl),
       child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.grey[100],
-          borderRadius: BorderRadius.circular(24),
-        ),
+        padding: const EdgeInsets.all(AppTheme.spaceXl),
+        decoration: AppTheme.cardDecoration,
         child: Row(
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey[700],
-                      height: 1.4,
-                    ),
-                  ),
+                  Text(title, style: AppTheme.pageTitle),
+                  const SizedBox(height: AppTheme.spaceSm),
+                  Text(subtitle, style: AppTheme.subtitle),
                 ],
               ),
             ),
 
-            const SizedBox(width: 16),
+            const SizedBox(width: AppTheme.spaceLg),
 
             // Icon container
             Container(
               width: 80,
               height: 80,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    Colors.red[300]!,
-                    Colors.red[200]!,
-                    Colors.red[100]!.withOpacity(0.3),
-                  ],
-                  stops: const [0.4, 0.7, 1.0],
-                ),
-              ),
+              decoration: AppTheme.actionIconGradient,
               child: Center(
                 child: Container(
                   width: 56,
                   height: 56,
-                  decoration: BoxDecoration(
-                    color: Colors.red[400],
-                    shape: BoxShape.circle,
+                  decoration: AppTheme.circularIconDecoration(
+                    AppTheme.primaryRed,
                   ),
-                  child: Icon(icon, color: Colors.black87, size: 28),
+                  child: Icon(
+                    icon,
+                    color: AppTheme.textPrimary,
+                    size: AppTheme.iconLg,
+                  ),
                 ),
               ),
             ),
@@ -250,44 +315,215 @@ class _LandingPageState extends State<LandingPage> {
       children: [
         // BEACON Logo Image
         SizedBox(
-          width: 40,
-          height: 40,
+          width: AppTheme.iconXxl,
+          height: AppTheme.iconXxl,
           child: Image.asset(
             'assets/images/home_icon.png',
-            width: 40,
-            height: 40,
+            width: AppTheme.iconXxl,
+            height: AppTheme.iconXxl,
             errorBuilder: (context, error, stackTrace) {
               // Fallback to icon if image not found
               return Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.red[400],
-                  shape: BoxShape.circle,
+                width: AppTheme.iconXxl,
+                height: AppTheme.iconXxl,
+                decoration: AppTheme.circularIconDecoration(
+                  AppTheme.primaryRed,
                 ),
                 child: const Icon(
                   Icons.notifications,
-                  color: Colors.white,
-                  size: 24,
+                  color: AppTheme.white,
+                  size: AppTheme.iconMd,
                 ),
               );
             },
           ),
         ),
 
-        const SizedBox(width: 12),
+        const SizedBox(width: AppTheme.spaceMd),
 
         // BEACON Text
-        const Text(
-          'BEACON',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.bold,
-            color: Colors.red,
-            letterSpacing: 1.2,
-          ),
-        ),
+        const Text('BEACON', style: AppTheme.appTitle),
       ],
     );
+  }
+
+  Widget _buildNotificationsList() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Recent Notifications',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            TextButton(
+              onPressed: _showNotifications,
+              child: const Text(
+                'View All',
+                style: TextStyle(
+                  color: AppTheme.primaryRed,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: AppTheme.spaceMd),
+
+        // Notifications list (show max 3)
+        ...notifications.take(3).map((notification) {
+          return _buildNotificationCard(notification);
+        }).toList(),
+      ],
+    );
+  }
+
+  Widget _buildNotificationCard(NotificationItem notification) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+      padding: const EdgeInsets.all(AppTheme.spaceMd),
+      decoration: BoxDecoration(
+        color: notification.isRead
+            ? AppTheme.white
+            : AppTheme.primaryRed.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: AppTheme.lightGray, width: 1),
+      ),
+      child: InkWell(
+        onTap: () {
+          setState(() {
+            final index = notifications.indexWhere(
+              (n) => n.id == notification.id,
+            );
+            if (index != -1) {
+              notifications[index] = notifications[index].copyWith(
+                isRead: true,
+              );
+            }
+          });
+        },
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Icon
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: _getNotificationColor(
+                  notification.type,
+                ).withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                _getNotificationIcon(notification.type),
+                color: _getNotificationColor(notification.type),
+                size: 20,
+              ),
+            ),
+
+            const SizedBox(width: AppTheme.spaceMd),
+
+            // Content
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          notification.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (!notification.isRead)
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.primaryRed,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppTheme.spaceXs),
+                  Text(
+                    notification.message,
+                    style: AppTheme.caption,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: AppTheme.spaceXs),
+                  Text(
+                    _formatTimestamp(notification.timestamp),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.mediumGray,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _getNotificationIcon(NotificationType type) {
+    switch (type) {
+      case NotificationType.emergency:
+        return Icons.warning;
+      case NotificationType.alert:
+        return Icons.error_outline;
+      case NotificationType.info:
+        return Icons.info_outline;
+      case NotificationType.device:
+        return Icons.devices;
+    }
+  }
+
+  Color _getNotificationColor(NotificationType type) {
+    switch (type) {
+      case NotificationType.emergency:
+        return AppTheme.accentRed;
+      case NotificationType.alert:
+        return Colors.orange;
+      case NotificationType.info:
+        return Colors.blue;
+      case NotificationType.device:
+        return Colors.green;
+    }
+  }
+
+  String _formatTimestamp(DateTime timestamp) {
+    final now = DateTime.now();
+    final difference = now.difference(timestamp);
+
+    if (difference.inSeconds < 60) {
+      return 'Just now';
+    } else if (difference.inMinutes < 60) {
+      return '${difference.inMinutes}m ago';
+    } else if (difference.inHours < 24) {
+      return '${difference.inHours}h ago';
+    } else if (difference.inDays < 7) {
+      return '${difference.inDays}d ago';
+    } else {
+      return '${timestamp.day}/${timestamp.month}/${timestamp.year}';
+    }
   }
 }
