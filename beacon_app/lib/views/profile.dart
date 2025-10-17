@@ -49,6 +49,67 @@ class _ProfilePageState extends State<ProfilePage> {
     return null;
   }
 
+  void _editField(String field, String currentValue) {
+    final TextEditingController controller = TextEditingController(text: currentValue);
+    final formKey = GlobalKey<FormState>();
+    
+    // Determine keyboard type based on field
+    final TextInputType keyboardType = field == 'primary phone' 
+        ? TextInputType.phone 
+        : TextInputType.text;
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Edit $field'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: keyboardType,
+            validator: field == 'primary phone' ? _validatePhone : _validateName,
+            decoration: InputDecoration(
+              labelText: field,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                setState(() {
+                  if (field == 'name') {
+                    user = User(
+                      name: controller.text,
+                      bloodType: user.bloodType,
+                      primaryPhone: user.primaryPhone,
+                      emergencyContacts: user.emergencyContacts,
+                    );
+                  } else if (field == 'primary phone') {
+                    user = User(
+                      name: user.name,
+                      bloodType: user.bloodType,
+                      primaryPhone: controller.text,
+                      emergencyContacts: user.emergencyContacts,
+                    );
+                  }
+                });
+                Navigator.pop(context);
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBottomNavigationBar() {
     return const BottomNavBar(currentIndex: 2);
   }
@@ -193,14 +254,15 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildTextInfoField(
                 label: 'Your Name',
                 value: user.name,
-                onEdit: () => {},
+                onEdit: () => _editField('name', user.name),
               ),
               const SizedBox(height: 15),
-              // primary Phone Field
+
+              // Primary Phone Field
               _buildTextInfoField(
                 label: 'Primary Phone',
                 value: user.primaryPhone,
-                onEdit: () => {},
+                onEdit: () => _editField('primary phone', user.primaryPhone),
               ),
             ],
           ),
