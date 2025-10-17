@@ -13,10 +13,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
 
   // Sample user data with distances
   final List<Map<String, dynamic>> users = [
-    {'id': 1, 'name': 'User 1', 'distance': '30m'},   // Close
-    {'id': 2, 'name': 'User 2', 'distance': '90m'},   // Medium
-    {'id': 3, 'name': 'User 3', 'distance': '120m'},  // Medium
-    {'id': 4, 'name': 'User 4', 'distance': '250m'},  // Far
+    {'id': 1, 'name': 'User 1', 'distance': '30m'},
+    {'id': 2, 'name': 'User 2', 'distance': '90m'},
+    {'id': 3, 'name': 'User 3', 'distance': '120m'},
+    {'id': 4, 'name': 'User 4', 'distance': '250m'},
   ];
 
   @override
@@ -45,9 +45,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
   Color _getDistanceColor(String distance) {
     final int numericDistance =
         int.tryParse(distance.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    if (numericDistance <= 50) return AppTheme.success;   // close
-    if (numericDistance <= 150) return AppTheme.warning;  // medium
-    return AppTheme.error;                                // far
+    if (numericDistance <= 50) return AppTheme.success;
+    if (numericDistance <= 150) return AppTheme.warning;
+    return AppTheme.error;
   }
 
   @override
@@ -131,12 +131,11 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     childAspectRatio: 0.85,
                   ),
                   itemCount: users.length,
-                  itemBuilder: (context, index) {
-                    final user = users[index];
-                    return _buildUserCard(
-                      user['name'] ?? 'User',
-                      user['distance'] ?? '0m',
-                    );
+                  itemBuilder: (BuildContext context, int index) {
+                    final Map<String, dynamic> user = users[index];
+                    final String name = (user['name'] ?? 'User').toString();
+                    final String distance = (user['distance'] ?? '0m').toString();
+                    return _buildUserCard(name, distance);
                   },
                 ),
               ),
@@ -191,7 +190,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
     );
   }
 
-  // New signature: include distance
   Widget _buildUserCard(String userName, String distance) {
     final Color badgeColor = _getDistanceColor(distance);
 
