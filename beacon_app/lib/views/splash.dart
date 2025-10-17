@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'landing.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -23,15 +23,12 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 900),
     )..forward();
 
-    // Optional: pre-cache the splash image to avoid a first-frame pop
-    // WidgetsBinding.instance.addPostFrameCallback((_) {
-    //   precacheImage(const AssetImage('assets/images/beacon_logo.png'), context);
-    // });
-
-    _navTimer = Timer(const Duration(milliseconds: 1400), () {
+    _navTimer = Timer(const Duration(milliseconds: 2000), () {
       if (!mounted) return;
-      // CHANGE this to your real landing route:
-      context.go('/'); // e.g., '/', '/home', or context.goNamed('landing')
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const LandingPage()),
+      );
     });
   }
 
