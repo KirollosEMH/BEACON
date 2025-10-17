@@ -29,10 +29,72 @@ class _NetworkScreenState extends State<NetworkScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.white,
-      body: const SafeArea(
+      body: SafeArea(
         child: Column(
           children: [
-            // to be filled
+            // Search Bar with back button and signal icon
+            Padding(
+              padding: const EdgeInsets.all(AppTheme.spaceLg),
+              child: Row(
+                children: [
+                  // Back Button
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_ios, size: 20),
+                    color: AppTheme.textPrimary,
+                    onPressed: () {
+                      Navigator.pop(context);
+                    },
+                  ),
+                  const SizedBox(width: AppTheme.spaceSm),
+
+                  // Search Bar
+                  Expanded(
+                    child: Container(
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: AppTheme.darkGray,
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                      child: TextField(
+                        controller: _searchController,
+                        style: const TextStyle(color: AppTheme.white),
+                        decoration: const InputDecoration(
+                          hintText: 'Search for a User',
+                          hintStyle: TextStyle(
+                            color: AppTheme.mediumGray,
+                            fontSize: 16,
+                          ),
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: AppTheme.spaceLg,
+                            vertical: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(width: AppTheme.spaceSm),
+
+                  // Signal Icon Button
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFA5D6A7), // Light green
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.wifi, size: 28),
+                      color: AppTheme.textPrimary,
+                      onPressed: () {
+                        // TODO: handle signal button press
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
