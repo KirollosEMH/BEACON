@@ -64,7 +64,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     },
                   ),
                   const SizedBox(width: AppTheme.spaceSm),
-
+                  
                   // Search Bar
                   Expanded(
                     child: Container(
@@ -91,9 +91,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       ),
                     ),
                   ),
-
+                  
                   const SizedBox(width: AppTheme.spaceSm),
-
+                  
                   // Signal Icon Button
                   Container(
                     width: 50,
@@ -106,14 +106,14 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       icon: const Icon(Icons.wifi, size: 28),
                       color: AppTheme.textPrimary,
                       onPressed: () {
-                        // TODO: handle signal button press
+                        // Handle signal button press
                       },
                     ),
                   ),
                 ],
               ),
             ),
-
+            
             // Users Grid
             Expanded(
               child: Padding(
@@ -128,9 +128,54 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   itemCount: users.length,
                   itemBuilder: (context, index) {
                     final user = users[index];
-                    return _buildUserCard(user['name'] as String);
+                    return _buildUserCard(user['name']);
                   },
                 ),
+              ),
+            ),
+            
+            // Voice Command Button at bottom
+            Padding(
+              padding: const EdgeInsets.all(AppTheme.spaceXl),
+              child: Column(
+                children: [
+                  Container(
+                    width: 70,
+                    height: 70,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFFFAB91), // Light coral/salmon color
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFFAB91).withOpacity(0.4),
+                          blurRadius: 20,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.mic, size: 32),
+                      color: AppTheme.white,
+                      onPressed: () {
+                        // Handle voice command
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Voice command activated'),
+                            backgroundColor: AppTheme.primaryRed,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.spaceSm),
+                  const Text(
+                    'Say: "join" or "send: Need assistance"',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -164,9 +209,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               color: AppTheme.textPrimary,
             ),
           ),
-
+          
           const SizedBox(height: AppTheme.spaceMd),
-
+          
           // User Name
           Text(
             userName,
@@ -176,9 +221,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               color: AppTheme.textPrimary,
             ),
           ),
-
+          
           const SizedBox(height: AppTheme.spaceSm),
-
+          
           // Chat Button
           GestureDetector(
             onTap: () => _navigateToChat(userName),
@@ -201,9 +246,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               ),
             ),
           ),
-
+          
           const SizedBox(height: AppTheme.spaceSm),
-
+          
           // Prepare Message Button
           GestureDetector(
             onTap: () => _prepareMessage(userName),
