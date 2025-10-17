@@ -10,6 +10,8 @@ class NetworkScreen extends StatefulWidget {
 
 class _NetworkScreenState extends State<NetworkScreen> {
   final TextEditingController _searchController = TextEditingController();
+  List<Map<String, dynamic>> _filteredUsers = [];
+  double _searchRange = 150.0; // Default search range in meters
 
   // Sample user data with distances
   final List<Map<String, dynamic>> users = [
@@ -20,9 +22,31 @@ class _NetworkScreenState extends State<NetworkScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _filteredUsers = users;
+    _searchController.addListener(_filterUsers);
+  }
+
+  @override
   void dispose() {
+    _searchController.removeListener(_filterUsers);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _filterUsers() {
+    final query = _searchController.text.toLowerCase();
+    setState(() {
+      if (query.isEmpty) {
+        _filteredUsers = users;
+      } else {
+        _filteredUsers = users.where((user) {
+          final userName = (user['name'] ?? '').toString().toLowerCase();
+          return userName.contains(query);
+        }).toList();
+      }
+    });
   }
 
   void _navigateToChat(String userName) {
@@ -34,7 +58,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
   }
 
   void _prepareMessage(String userName) {
-    // Handle prepare message functionality
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Preparing message for $userName'),
@@ -43,9 +66,103 @@ class _NetworkScreenState extends State<NetworkScreen> {
     );
   }
 
+  void _showRangeSlider() {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        double tempRange = _searchRange;
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: const Text(
+                'Adjust Search Range',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${tempRange.round()} meters',
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primaryRed,
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.spaceLg),
+                  Slider(
+                    value: tempRange,
+                    min: 50,
+                    max: 500,
+                    divisions: 45,
+                    activeColor: AppTheme.primaryRed,
+                    inactiveColor: AppTheme.lightRed,
+                    label: '${tempRange.round()}m',
+                    onChanged: (value) {
+                      setState(() {
+                        tempRange = value;
+                      });
+                    },
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Min: 50m',
+                        style: AppTheme.caption,
+                      ),
+                      Text(
+                        'Max: 500m',
+                        style: AppTheme.caption,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    setState(() {
+                      _searchRange = tempRange;
+                    });
+                    this.setState(() {});
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Search range set to ${tempRange.round()}m'),
+                        backgroundColor: AppTheme.primaryRed,
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryRed,
+                  ),
+                  child: const Text(
+                    'Apply',
+                    style: TextStyle(color: AppTheme.white),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   // Function to determine badge color based on distance
   Color _getDistanceColor(String distance) {
-    // Extract the numeric value from distance string (e.g., "25m" -> 25)
     final numericDistance = int.tryParse(distance.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
     
     if (numericDistance <= 50) {
@@ -73,9 +190,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   IconButton(
                     icon: const Icon(Icons.arrow_back_ios, size: 20),
                     color: AppTheme.textPrimary,
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
+                    onPressed: () => Navigator.pop(context),
                   ),
                   const SizedBox(width: AppTheme.spaceSm),
                   
@@ -84,24 +199,42 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     child: Container(
                       height: 50,
                       decoration: BoxDecoration(
-                        color: AppTheme.darkGray,
+                        color: AppTheme.white,
                         borderRadius: BorderRadius.circular(25),
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        style: const TextStyle(color: AppTheme.white),
-                        decoration: const InputDecoration(
-                          hintText: 'Search for a User',
-                          hintStyle: TextStyle(
-                            color: AppTheme.mediumGray,
-                            fontSize: 16,
-                          ),
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: AppTheme.spaceLg,
-                            vertical: 14,
-                          ),
+                        border: Border.all(
+                          color: AppTheme.veryLightGray,
+                          width: 1,
                         ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              style: const TextStyle(color: AppTheme.textPrimary),
+                              decoration: const InputDecoration(
+                                hintText: 'Search for a User',
+                                hintStyle: TextStyle(
+                                  color: AppTheme.textHint,
+                                  fontSize: 16,
+                                ),
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: AppTheme.spaceLg,
+                                  vertical: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.only(right: AppTheme.spaceMd),
+                            child: Icon(
+                              Icons.search,
+                              color: AppTheme.textHint,
+                              size: 24,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -113,15 +246,13 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFA5D6A7), // Light green
+                      color: const Color(0xFFA5D6A7),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: IconButton(
                       icon: const Icon(Icons.wifi, size: 28),
                       color: AppTheme.textPrimary,
-                      onPressed: () {
-                        // Handle signal button press
-                      },
+                      onPressed: _showRangeSlider,
                     ),
                   ),
                 ],
@@ -132,22 +263,29 @@ class _NetworkScreenState extends State<NetworkScreen> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: AppTheme.spaceLg,
-                    mainAxisSpacing: AppTheme.spaceLg,
-                    childAspectRatio: 0.85,
-                  ),
-                  itemCount: users.length,
-                  itemBuilder: (context, index) {
-                    final user = users[index];
-                    return _buildUserCard(
-                      user['name'] ?? 'User',
-                      user['distance'] ?? '0m',
-                    );
-                  },
-                ),
+                child: _filteredUsers.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No users found',
+                          style: AppTheme.subtitle,
+                        ),
+                      )
+                    : GridView.builder(
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: AppTheme.spaceLg,
+                          mainAxisSpacing: AppTheme.spaceLg,
+                          childAspectRatio: 0.85,
+                        ),
+                        itemCount: _filteredUsers.length,
+                        itemBuilder: (context, index) {
+                          final user = _filteredUsers[index];
+                          return _buildUserCard(
+                            user['name'] ?? 'User',
+                            user['distance'] ?? '0m',
+                          );
+                        },
+                      ),
               ),
             ),
             
@@ -161,7 +299,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     height: 70,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFFFFAB91), // Light coral/salmon color
+                      color: const Color(0xFFFFAB91),
                       boxShadow: [
                         BoxShadow(
                           color: const Color(0xFFFFAB91).withOpacity(0.4),
@@ -174,7 +312,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       icon: const Icon(Icons.mic, size: 32),
                       color: AppTheme.white,
                       onPressed: () {
-                        // Handle voice command
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text('Voice command activated'),
@@ -241,7 +378,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: badgeColor, // Dynamic color based on distance
+                    color: badgeColor,
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
@@ -278,24 +415,25 @@ class _NetworkScreenState extends State<NetworkScreen> {
           
           const SizedBox(height: AppTheme.spaceSm),
           
-          // Chat Button
+          // Chat Button (Lighter shade of red)
           GestureDetector(
             onTap: () => _navigateToChat(userName),
             child: Container(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppTheme.spaceLg,
-                vertical: AppTheme.spaceXs,
+                horizontal: AppTheme.spaceMd,
+                vertical: AppTheme.spaceSm,
               ),
               decoration: BoxDecoration(
-                color: AppTheme.darkGray,
+                color: AppTheme.lightRed, // Lighter shade of red
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
               child: const Text(
-                'Chat',
+                'CHAT',
                 style: TextStyle(
-                  color: AppTheme.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+                  color: AppTheme.darkRed, // Dark red text for contrast
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
                 ),
               ),
             ),
@@ -303,7 +441,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
           
           const SizedBox(height: AppTheme.spaceSm),
           
-          // Prepare Message Button
+          // Prepare Message Button (Theme primary red)
           GestureDetector(
             onTap: () => _prepareMessage(userName),
             child: Container(
@@ -312,7 +450,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 vertical: AppTheme.spaceSm,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF64B5F6), // Light blue
+                color: AppTheme.primaryRed, // Theme primary red
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
               child: const Text(
