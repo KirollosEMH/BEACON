@@ -11,12 +11,12 @@ class NetworkScreen extends StatefulWidget {
 class _NetworkScreenState extends State<NetworkScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  // Sample user data
+  // Sample user data with distances (UI will use it in later commits)
   final List<Map<String, dynamic>> users = [
-    {'id': 1, 'name': 'User 1'},
-    {'id': 2, 'name': 'User 2'},
-    {'id': 3, 'name': 'User 3'},
-    {'id': 4, 'name': 'User 4'},
+    {'id': 1, 'name': 'User 1', 'distance': '30m'},   // Close
+    {'id': 2, 'name': 'User 2', 'distance': '90m'},   // Medium
+    {'id': 3, 'name': 'User 3', 'distance': '120m'},  // Medium
+    {'id': 4, 'name': 'User 4', 'distance': '250m'},  // Far
   ];
 
   @override
@@ -34,13 +34,21 @@ class _NetworkScreenState extends State<NetworkScreen> {
   }
 
   void _prepareMessage(String userName) {
-    // Handle prepare message functionality
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Preparing message for $userName'),
         backgroundColor: AppTheme.primaryRed,
       ),
     );
+  }
+
+  // Determine badge color based on distance (not yet used in UI in this commit)
+  Color _getDistanceColor(String distance) {
+    final int numericDistance =
+        int.tryParse(distance.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    if (numericDistance <= 50) return AppTheme.success;   // close
+    if (numericDistance <= 150) return AppTheme.warning;  // medium
+    return AppTheme.error;                                // far
   }
 
   @override
@@ -55,16 +63,13 @@ class _NetworkScreenState extends State<NetworkScreen> {
               padding: const EdgeInsets.all(AppTheme.spaceLg),
               child: Row(
                 children: [
-                  // Back Button
                   IconButton(
                     icon: const Icon(Icons.arrow_back_ios, size: 20),
                     color: AppTheme.textPrimary,
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
+                    onPressed: () => Navigator.pop(context),
                   ),
                   const SizedBox(width: AppTheme.spaceSm),
-                  
+
                   // Search Bar
                   Expanded(
                     child: Container(
@@ -91,15 +96,14 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       ),
                     ),
                   ),
-                  
                   const SizedBox(width: AppTheme.spaceSm),
-                  
+
                   // Signal Icon Button
                   Container(
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFA5D6A7), // Light green
+                      color: const Color(0xFFA5D6A7),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: IconButton(
@@ -113,13 +117,15 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 ],
               ),
             ),
-            
+
             // Users Grid
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
                 child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: AppTheme.spaceLg,
                     mainAxisSpacing: AppTheme.spaceLg,
@@ -128,12 +134,12 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   itemCount: users.length,
                   itemBuilder: (context, index) {
                     final user = users[index];
-                    return _buildUserCard(user['name']);
+                    return _buildUserCard(user['name'] ?? 'User');
                   },
                 ),
               ),
             ),
-            
+
             // Voice Command Button at bottom
             Padding(
               padding: const EdgeInsets.all(AppTheme.spaceXl),
@@ -144,7 +150,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     height: 70,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFFFFAB91), // Light coral/salmon color
+                      color: const Color(0xFFFFAB91),
                       boxShadow: [
                         BoxShadow(
                           color: const Color(0xFFFFAB91).withOpacity(0.4),
@@ -157,7 +163,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       icon: const Icon(Icons.mic, size: 32),
                       color: AppTheme.white,
                       onPressed: () {
-                        // Handle voice command
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text('Voice command activated'),
@@ -184,6 +189,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
     );
   }
 
+  // Old card signature; distance badge will be added in next commit
   Widget _buildUserCard(String userName) {
     return Container(
       decoration: BoxDecoration(
@@ -209,9 +215,8 @@ class _NetworkScreenState extends State<NetworkScreen> {
               color: AppTheme.textPrimary,
             ),
           ),
-          
           const SizedBox(height: AppTheme.spaceMd),
-          
+
           // User Name
           Text(
             userName,
@@ -221,9 +226,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               color: AppTheme.textPrimary,
             ),
           ),
-          
+
           const SizedBox(height: AppTheme.spaceSm),
-          
+
           // Chat Button
           GestureDetector(
             onTap: () => _navigateToChat(userName),
@@ -246,9 +251,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               ),
             ),
           ),
-          
+
           const SizedBox(height: AppTheme.spaceSm),
-          
+
           // Prepare Message Button
           GestureDetector(
             onTap: () => _prepareMessage(userName),
@@ -258,7 +263,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 vertical: AppTheme.spaceSm,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF64B5F6), // Light blue
+                color: const Color(0xFF64B5F6),
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
               child: const Text(
