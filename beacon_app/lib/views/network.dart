@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'chat.dart';
 
 class NetworkScreen extends StatefulWidget {
   const NetworkScreen({super.key});
@@ -50,10 +51,11 @@ class _NetworkScreenState extends State<NetworkScreen> {
   }
 
   void _navigateToChat(String userName) {
-    Navigator.pushNamed(
+    Navigator.push(
       context,
-      '/chat',
-      arguments: {'userName': userName},
+      MaterialPageRoute(
+        builder: (context) => ChatCustom(userName: userName),
+      ),
     );
   }
 
