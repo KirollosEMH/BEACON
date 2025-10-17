@@ -95,8 +95,70 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 ],
               ),
             ),
+
+            // Users Grid
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
+                child: GridView.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: AppTheme.spaceLg,
+                    mainAxisSpacing: AppTheme.spaceLg,
+                    childAspectRatio: 0.85,
+                  ),
+                  itemCount: users.length,
+                  itemBuilder: (context, index) {
+                    final user = users[index];
+                    return _buildUserCard(user['name'] as String);
+                  },
+                ),
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildUserCard(String userName) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.white,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        boxShadow: AppTheme.shadowMd,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // WiFi Icon
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: AppTheme.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppTheme.veryLightGray, width: 2),
+            ),
+            child: const Icon(
+              Icons.wifi,
+              size: 32,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+
+          const SizedBox(height: AppTheme.spaceMd),
+
+          // User Name
+          Text(
+            userName,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }
