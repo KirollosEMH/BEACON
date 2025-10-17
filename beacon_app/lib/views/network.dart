@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'chat.dart';
 
 class NetworkScreen extends StatefulWidget {
   const NetworkScreen({super.key});
@@ -26,10 +27,11 @@ class _NetworkScreenState extends State<NetworkScreen> {
   }
 
   void _navigateToChat(String userName) {
-    Navigator.pushNamed(
+    Navigator.push(
       context,
-      '/chat',
-      arguments: {'userName': userName},
+      MaterialPageRoute(
+        builder: (context) => ChatCustom(userName: userName),
+      ),
     );
   }
 
@@ -83,42 +85,25 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   Expanded(
                     child: Container(
                       height: 50,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF5F5F5),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppTheme.primaryRed,
-                          width: 2,
-                        ),
+                        color: AppTheme.darkGray,
+                        borderRadius: BorderRadius.circular(25),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              style: const TextStyle(
-                                color: AppTheme.textPrimary,
-                                fontSize: 16,
-                              ),
-                              decoration: const InputDecoration(
-                                hintText: 'Search for a User',
-                                hintStyle: TextStyle(
-                                  color: AppTheme.textHint,
-                                  fontSize: 16,
-                                ),
-                                border: InputBorder.none,
-                                contentPadding: EdgeInsets.symmetric(vertical: 14),
-                              ),
-                            ),
+                      child: TextField(
+                        controller: _searchController,
+                        style: const TextStyle(color: AppTheme.white),
+                        decoration: const InputDecoration(
+                          hintText: 'Search for a User',
+                          hintStyle: TextStyle(
+                            color: AppTheme.mediumGray,
+                            fontSize: 16,
                           ),
-                          const SizedBox(width: 8),
-                          const Icon(
-                            Icons.search,
-                            color: AppTheme.textHint,
-                            size: 24,
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: AppTheme.spaceLg,
+                            vertical: 14,
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
