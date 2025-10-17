@@ -183,6 +183,7 @@ class _ProfilePageState extends State<ProfilePage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
+              color: AppTheme.veryLightGray,
               border: Border.all(color: AppTheme.darkGray, width: 1),
               borderRadius: BorderRadius.circular(8),
             ),
@@ -211,6 +212,85 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       );
     }
+  
+  Widget _buildDropdownMenu({
+    required String label,
+    required String currentValue,
+    required List<String> options,
+    required ValueChanged<String?> onChanged, // callback for value change
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: AppTheme.darkGray,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: AppTheme.veryLightGray,
+            border: Border.all(color: AppTheme.darkGray, width: 1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                currentValue,
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: AppTheme.black,
+                ),
+              ),
+              IconButton(
+                onPressed: () {
+                  // Show dropdown menu when edit icon is clicked
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text('Select $label'),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: options.map((String option) {
+                          return ListTile(
+                            title: Text(option),
+                            onTap: () {
+                              onChanged(option);
+                              Navigator.pop(context);
+                            },
+                            selected: option == currentValue,
+                            selectedTileColor: AppTheme.lightRed,
+                          );
+                        }).toList(),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Cancel'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                icon: Icon(
+                  Icons.edit,
+                  size: 20,
+                  color: AppTheme.darkGray,
+                ),
+                tooltip: 'Edit $label',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +336,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 value: user.name,
                 onEdit: () => _editField('name', user.name),
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: 10),
 
               // Primary Phone Field
               _buildTextInfoField(
@@ -264,6 +344,26 @@ class _ProfilePageState extends State<ProfilePage> {
                 value: user.primaryPhone,
                 onEdit: () => _editField('primary phone', user.primaryPhone),
               ),
+
+              const SizedBox(height: 10),
+              _buildDropdownMenu(
+                label: 'Blood type',
+                currentValue: user.bloodType,
+                options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+                onChanged: (newValue) {
+                  if (newValue != null) {
+                    setState(() {
+                      user = User(
+                        name: user.name,
+                        bloodType: newValue,
+                        primaryPhone: user.primaryPhone,
+                        emergencyContacts: user.emergencyContacts,
+                      );
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 10),
             ],
           ),
         ),
