@@ -83,25 +83,42 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   Expanded(
                     child: Container(
                       height: 50,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
-                        color: AppTheme.darkGray,
-                        borderRadius: BorderRadius.circular(25),
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        style: const TextStyle(color: AppTheme.white),
-                        decoration: const InputDecoration(
-                          hintText: 'Search for a User',
-                          hintStyle: TextStyle(
-                            color: AppTheme.mediumGray,
-                            fontSize: 16,
-                          ),
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: AppTheme.spaceLg,
-                            vertical: 14,
-                          ),
+                        color: const Color(0xFFF5F5F5),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.primaryRed,
+                          width: 2,
                         ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              style: const TextStyle(
+                                color: AppTheme.textPrimary,
+                                fontSize: 16,
+                              ),
+                              decoration: const InputDecoration(
+                                hintText: 'Search for a User',
+                                hintStyle: TextStyle(
+                                  color: AppTheme.textHint,
+                                  fontSize: 16,
+                                ),
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(vertical: 14),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(
+                            Icons.search,
+                            color: AppTheme.textHint,
+                            size: 24,
+                          ),
+                        ],
                       ),
                     ),
                   ),
