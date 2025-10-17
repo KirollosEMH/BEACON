@@ -11,7 +11,7 @@ class NetworkScreen extends StatefulWidget {
 class _NetworkScreenState extends State<NetworkScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  // Sample user data with distances (UI will use it in later commits)
+  // Sample user data with distances
   final List<Map<String, dynamic>> users = [
     {'id': 1, 'name': 'User 1', 'distance': '30m'},   // Close
     {'id': 2, 'name': 'User 2', 'distance': '90m'},   // Medium
@@ -42,7 +42,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
     );
   }
 
-  // Determine badge color based on distance (not yet used in UI in this commit)
   Color _getDistanceColor(String distance) {
     final int numericDistance =
         int.tryParse(distance.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
@@ -134,7 +133,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   itemCount: users.length,
                   itemBuilder: (context, index) {
                     final user = users[index];
-                    return _buildUserCard(user['name'] ?? 'User');
+                    return _buildUserCard(
+                      user['name'] ?? 'User',
+                      user['distance'] ?? '0m',
+                    );
                   },
                 ),
               ),
@@ -189,8 +191,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
     );
   }
 
-  // Old card signature; distance badge will be added in next commit
-  Widget _buildUserCard(String userName) {
+  // New signature: include distance
+  Widget _buildUserCard(String userName, String distance) {
+    final Color badgeColor = _getDistanceColor(distance);
+
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.white,
@@ -200,21 +204,56 @@ class _NetworkScreenState extends State<NetworkScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // WiFi Icon
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: AppTheme.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppTheme.veryLightGray, width: 2),
-            ),
-            child: const Icon(
-              Icons.wifi,
-              size: 32,
-              color: AppTheme.textPrimary,
-            ),
+          // WiFi Icon with Distance Badge
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: AppTheme.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppTheme.veryLightGray, width: 2),
+                ),
+                child: const Icon(
+                  Icons.wifi,
+                  size: 32,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              Positioned(
+                top: -8,
+                right: -15,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeColor,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: badgeColor.withOpacity(0.3),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    distance,
+                    style: const TextStyle(
+                      color: AppTheme.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
+
           const SizedBox(height: AppTheme.spaceMd),
 
           // User Name
