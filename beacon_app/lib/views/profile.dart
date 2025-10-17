@@ -11,6 +11,8 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  
+  static const int _initialContactsToShow = 2;
 
   // Sample user data
   User user = User(
@@ -104,6 +106,344 @@ class _ProfilePageState extends State<ProfilePage> {
               }
             },
             child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+
+  void _addEmergencyContact() {
+    final TextEditingController nameController = TextEditingController();
+    final TextEditingController phoneController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add Emergency Contact'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameController,
+                autofocus: true,
+                validator: _validateName,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: phoneController,
+                keyboardType: TextInputType.phone,
+                validator: _validatePhone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                setState(() {
+                  final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
+                  updatedContacts.add(
+                    EmergencyContact(
+                      name: nameController.text,
+                      phone: phoneController.text,
+                    ),
+                  );
+                  user = User(
+                    name: user.name,
+                    bloodType: user.bloodType,
+                    primaryPhone: user.primaryPhone,
+                    emergencyContacts: updatedContacts,
+                  );
+                });
+                Navigator.pop(context);
+              }
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _deleteEmergencyContact(int index) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Contact'),
+        content: const Text('Are you sure you want to delete this emergency contact?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
+                updatedContacts.removeAt(index);
+                user = User(
+                  name: user.name,
+                  bloodType: user.bloodType,
+                  primaryPhone: user.primaryPhone,
+                  emergencyContacts: updatedContacts,
+                );
+              });
+              Navigator.pop(context);
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.primaryRed,
+            ),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAllContactsBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => DraggableScrollableSheet(
+          initialChildSize: 0.85,
+          minChildSize: 0.4,
+          maxChildSize: 0.85,
+          builder: (context, scrollController) => Container(
+            decoration: const BoxDecoration(
+              color: AppTheme.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: Column(
+              children: [
+                // Drag handle
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 12),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.darkGray.withOpacity(0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                // Header
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'All Emergency Contacts',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.close),
+                            color: AppTheme.darkGray,
+                          ),
+                        ],
+                      ),
+                      if (user.emergencyContacts.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Hold and drag to reorder',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.darkGray.withOpacity(0.7),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                // Scrollable contact list with reordering
+                Expanded(
+                  child: user.emergencyContacts.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No emergency contacts',
+                            style: TextStyle(
+                              color: AppTheme.darkGray,
+                              fontSize: 16,
+                            ),
+                          ),
+                        )
+                      : ReorderableListView.builder(
+                          scrollController: scrollController,
+                          padding: const EdgeInsets.all(20),
+                          itemCount: user.emergencyContacts.length,
+                          onReorder: (oldIndex, newIndex) {
+                            setState(() {
+                              if (newIndex > oldIndex) {
+                                newIndex -= 1;
+                              }
+                              final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
+                              final item = updatedContacts.removeAt(oldIndex);
+                              updatedContacts.insert(newIndex, item);
+                              user = User(
+                                name: user.name,
+                                bloodType: user.bloodType,
+                                primaryPhone: user.primaryPhone,
+                                emergencyContacts: updatedContacts,
+                              );
+                            });
+                            // Update modal state
+                            setModalState(() {});
+                          },
+                          itemBuilder: (context, index) => Padding(
+                            key: ValueKey(user.emergencyContacts[index].phone + user.emergencyContacts[index].name + index.toString()),
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _buildEmergencyContactCard(
+                              contact: user.emergencyContacts[index],
+                              showDragHandle: true,
+                              onDelete: () {
+                                // Show confirmation dialog
+                                showDialog(
+                                  context: context,
+                                  builder: (dialogContext) => AlertDialog(
+                                    title: const Text('Delete Contact'),
+                                    content: const Text('Are you sure you want to delete this emergency contact?'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(dialogContext),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () {
+                                          // Close dialog first
+                                          Navigator.pop(dialogContext);
+                                          
+                                          // Update state
+                                          setState(() {
+                                            final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
+                                            updatedContacts.removeAt(index);
+                                            user = User(
+                                              name: user.name,
+                                              bloodType: user.bloodType,
+                                              primaryPhone: user.primaryPhone,
+                                              emergencyContacts: updatedContacts,
+                                            );
+                                          });
+                                          
+                                          // Update modal state
+                                          setModalState(() {});
+                                          
+                                          // Close bottom sheet if no contacts left
+                                          if (user.emergencyContacts.isEmpty) {
+                                            Navigator.pop(context);
+                                          }
+                                        },
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: AppTheme.primaryRed,
+                                        ),
+                                        child: const Text('Yes'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmergencyContactCard({
+    required EmergencyContact contact,
+    required VoidCallback onDelete,
+    bool showDragHandle = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppTheme.darkGray, width: 1),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          if (showDragHandle)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Icon(
+                Icons.drag_handle,
+                color: AppTheme.darkGray,
+                size: 24,
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryRed,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(
+              Icons.group,
+              color: AppTheme.white,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  contact.name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                Text(
+                  contact.phone,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.darkGray,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onDelete,
+            icon: Icon(
+              Icons.delete_outline,
+              color: AppTheme.darkGray,
+              size: 24,
+            ),
+            tooltip: 'Delete contact',
           ),
         ],
       ),
@@ -364,6 +704,79 @@ class _ProfilePageState extends State<ProfilePage> {
                 },
               ),
               const SizedBox(height: 10),
+              // Emergency Contacts Section
+              Row(
+                children: [
+                  const Text(
+                    'Emergency Contacts',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: _addEmergencyContact,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppTheme.darkGray, width: 1),
+                      ),
+                      child: Icon(
+                        Icons.add,
+                        size: 16,
+                        color: AppTheme.darkGray,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 15),
+
+              // Emergency Contact Cards (limited view)
+              ...List.generate(
+                user.emergencyContacts.length > _initialContactsToShow 
+                    ? _initialContactsToShow 
+                    : user.emergencyContacts.length,
+                (index) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _buildEmergencyContactCard(
+                    contact: user.emergencyContacts[index],
+                    onDelete: () => _deleteEmergencyContact(index),
+                  ),
+                ),
+              ),
+
+              // Show More button
+              if (user.emergencyContacts.length > _initialContactsToShow)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: TextButton.icon(
+                    onPressed: _showAllContactsBottomSheet,
+                    icon: const Icon(Icons.expand_more),
+                    label: Text(
+                      'Show ${user.emergencyContacts.length - _initialContactsToShow} more',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTheme.primaryRed,
+                    ),
+                  ),
+                ),
+
+              const SizedBox(height: 20),
+
+              // Voice Command Text
+              Center(
+                child: Text(
+                  'Say "join" or "send: Need assistance"',
+                  style: TextStyle(
+                    color: AppTheme.darkGray,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
