@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/user.dart';
 import '../theme/app_theme.dart';
+import '../widgets/bottom_nav_bar.dart';
 
 class ProfilePage extends StatefulWidget { 
   const ProfilePage({super.key});
@@ -48,6 +49,107 @@ class _ProfilePageState extends State<ProfilePage> {
     return null;
   }
 
+  Widget _buildBottomNavigationBar() {
+    return const BottomNavBar(currentIndex: 2);
+  }
+
+  Widget _buildUserProfileSection({VoidCallback? onEdit}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Profile Picture
+        Center(
+          child: GestureDetector(
+            onTap: onEdit,
+            child: Stack(
+              children: [
+                Container(
+                  width: 100,
+                  height: 100,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppTheme.primaryRed, width: 1),
+                  ),
+                  child: Icon(
+                    Icons.person,
+                    size: 60,
+                    color: AppTheme.primaryRed
+                  ),
+                ),
+                if (onEdit != null)
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryRed,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppTheme.white, width: 2),
+                      ),
+                      child: const Icon(
+                        Icons.edit,
+                        size: 16,
+                        color: AppTheme.white,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 30),
+      ],
+    );
+  }
+
+  Widget _buildTextInfoField({
+      required String label,
+      required String value,
+      required VoidCallback onEdit,
+    }) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: AppTheme.darkGray,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppTheme.darkGray, width: 1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: AppTheme.black,
+                  ),
+                ),
+                IconButton(
+                  onPressed: onEdit,
+                  icon: Icon(
+                    Icons.edit,
+                    size: 20,
+                    color: AppTheme.darkGray,
+                  ),
+                  tooltip: 'Edit $label',
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +163,49 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         elevation: 0,
       ),
+      bottomNavigationBar: _buildBottomNavigationBar(),
+      body:  SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Profile Picture
+              _buildUserProfileSection(
+                onEdit: () {
+                  // TODO: Implement profile picture upload
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Edit profile picture')),
+                  );
+                },
+              ),
+              // Your Info Section
+              const Text(
+                'Your Info',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 15),
+
+              // Name Field
+              _buildTextInfoField(
+                label: 'Your Name',
+                value: user.name,
+                onEdit: () => {},
+              ),
+              const SizedBox(height: 15),
+              // primary Phone Field
+              _buildTextInfoField(
+                label: 'Primary Phone',
+                value: user.primaryPhone,
+                onEdit: () => {},
+              ),
+            ],
+          ),
+        ),
+      )
     );
   }
 }
