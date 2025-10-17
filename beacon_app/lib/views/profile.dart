@@ -388,7 +388,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        border: Border.all(color: AppTheme.darkGray, width: 1),
+        border: Border.all(color: AppTheme.lightGray, width: 1),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -524,7 +524,7 @@ class _ProfilePageState extends State<ProfilePage> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: AppTheme.veryLightGray,
-              border: Border.all(color: AppTheme.darkGray, width: 1),
+              border: Border.all(color: AppTheme.lightGray, width: 1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
@@ -574,7 +574,7 @@ class _ProfilePageState extends State<ProfilePage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: AppTheme.veryLightGray,
-            border: Border.all(color: AppTheme.darkGray, width: 1),
+            border: Border.all(color: AppTheme.lightGray, width: 1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -721,12 +721,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.darkGray, width: 1),
+                        border: Border.all(color: AppTheme.lightGray, width: 1),
                       ),
                       child: Icon(
                         Icons.add,
                         size: 16,
-                        color: AppTheme.darkGray,
+                        color: AppTheme.lightGray,
                       ),
                     ),
                   ),
