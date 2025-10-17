@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'views/splash.dart';
 
+
 void main() {
   runApp(const MyApp());
 }
