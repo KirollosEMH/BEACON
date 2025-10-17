@@ -1,0 +1,165 @@
+import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
+
+class ChatCustom extends StatefulWidget {
+  const ChatCustom({super.key});
+
+  @override
+  State<ChatCustom> createState() => _ChatCustomState();
+}
+
+class _ChatCustomState extends State<ChatCustom> {
+  final TextEditingController _messageController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final List<ChatMessage> _messages = [];
+
+  String _userName = 'Jav';
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  void _sendMessage() {
+    if (_messageController.text.trim().isEmpty) return;
+
+    setState(() {
+      _messages.add(
+        ChatMessage(
+          id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
+          text: _messageController.text.trim(),
+          isSentByMe: true,
+          timestamp: DateTime.now(),
+        ),
+      );
+    });
+
+    _messageController.clear();
+    
+    // Scroll to bottom
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundGray,
+      appBar: AppBar(
+        elevation: 1,
+        backgroundColor: AppTheme.white,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back, color: AppTheme.textPrimary),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppTheme.lightGray,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.person,
+                color: AppTheme.mediumGray,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              _userName,
+              style: AppTheme.cardTitle.copyWith(
+                fontSize: 18,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.phone, color: AppTheme.success),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Calling to be implemented'),
+                  backgroundColor: AppTheme.success,
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            icon: Icon(Icons.more_vert, color: AppTheme.textPrimary),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('More options to be implemented'),
+                  duration: Duration(seconds: 1),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: EdgeInsets.symmetric(
+                horizontal: AppTheme.spaceLg,
+                vertical: AppTheme.spaceLg,
+              ),
+              itemCount: _messages.length,
+              itemBuilder: (context, index) {
+                final message = _messages[index];
+                return _buildMessageBubble(message);
+              },
+            ),
+          ),
+          _buildMessageInput(),
+        ],
+      ),
+    );
+  }
+
+  String _formatTime(DateTime timestamp) {
+    final minute = timestamp.minute.toString().padLeft(2, '0');
+    final period = timestamp.hour >= 12 ? 'PM' : 'AM';
+    final displayHour = timestamp.hour > 12
+        ? timestamp.hour - 12
+        : timestamp.hour == 0
+            ? 12
+            : timestamp.hour;
+    return '$displayHour:$minute $period';
+  }
+}
+
+class ChatMessage {
+  final String id;
+  final String text;
+  final bool isSentByMe;
+  final DateTime timestamp;
+  final String? senderName;
+
+  ChatMessage({
+    required this.id,
+    required this.text,
+    required this.isSentByMe,
+    required this.timestamp,
+    this.senderName,
+  });
+}
