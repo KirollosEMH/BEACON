@@ -98,7 +98,7 @@ class _LandingPageState extends State<LandingPage> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const NetworkPage(),
+                            builder: (context) => const NetworkScreen(),
                           ),
                         );
                       },
@@ -115,7 +115,7 @@ class _LandingPageState extends State<LandingPage> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const NetworkPage(),
+                            builder: (context) => const NetworkScreen(),
                           ),
                         );
                       },

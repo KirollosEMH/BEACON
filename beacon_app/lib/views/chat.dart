@@ -2,18 +2,19 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class ChatCustom extends StatefulWidget {
-  const ChatCustom({super.key});
+  final String userName;
+  
+  const ChatCustom({super.key, required this.userName});
 
   @override
   State<ChatCustom> createState() => _ChatCustomState();
 }
 
 class _ChatCustomState extends State<ChatCustom> {
+  String get _userName => widget.userName;
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<ChatMessage> _messages = [];
-
-  String _userName = 'Jav';
 
   @override
   void initState() {
