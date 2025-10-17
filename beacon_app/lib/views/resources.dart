@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../widgets/bottom_nav_bar.dart';
 
 enum ResourceCategory { medical, shelter, food }
 
@@ -124,7 +125,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           ),
         ),
       ),
-
+      bottomNavigationBar: const BottomNavBar(currentIndex: 1),
     );
   }
 
