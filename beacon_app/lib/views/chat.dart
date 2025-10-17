@@ -136,6 +136,87 @@ class _ChatCustomState extends State<ChatCustom> {
     );
   }
 
+  Widget _buildMessageBubble(ChatMessage message) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: message.isSentByMe
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          if (!message.isSentByMe && message.senderName != null) ...[
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: AppTheme.spaceXs,
+                left: AppTheme.spaceXs,
+              ),
+              child: Text(
+                message.senderName!,
+                style: AppTheme.subtitle.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ),
+          ],
+          Row(
+            mainAxisAlignment: message.isSentByMe
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (message.isSentByMe) ...[
+                Padding(
+                  padding: EdgeInsets.only(
+                    right: AppTheme.spaceSm,
+                    bottom: AppTheme.spaceXs,
+                  ),
+                  child: Text(
+                    _formatTime(message.timestamp),
+                    style: AppTheme.caption,
+                  ),
+                ),
+              ],
+              Flexible(
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppTheme.spaceLg,
+                    vertical: AppTheme.spaceMd,
+                  ),
+                  decoration: BoxDecoration(
+                    color: message.isSentByMe
+                        ? AppTheme.info
+                        : AppTheme.white,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                  ),
+                  child: Text(
+                    message.text,
+                    style: AppTheme.bodyText.copyWith(
+                      fontSize: 15,
+                      color: message.isSentByMe ? AppTheme.white : AppTheme.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              if (!message.isSentByMe) ...[
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: AppTheme.spaceSm,
+                    bottom: AppTheme.spaceXs,
+                  ),
+                  child: Text(
+                    _formatTime(message.timestamp),
+                    style: AppTheme.caption,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   String _formatTime(DateTime timestamp) {
     final minute = timestamp.minute.toString().padLeft(2, '0');
     final period = timestamp.hour >= 12 ? 'PM' : 'AM';
