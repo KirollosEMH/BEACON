@@ -25,6 +25,24 @@ class _NetworkScreenState extends State<NetworkScreen> {
     super.dispose();
   }
 
+  void _navigateToChat(String userName) {
+    Navigator.pushNamed(
+      context,
+      '/chat',
+      arguments: {'userName': userName},
+    );
+  }
+
+  void _prepareMessage(String userName) {
+    // Handle prepare message functionality
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Preparing message for $userName'),
+        backgroundColor: AppTheme.primaryRed,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -156,6 +174,57 @@ class _NetworkScreenState extends State<NetworkScreen> {
               fontSize: 18,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPrimary,
+            ),
+          ),
+
+          const SizedBox(height: AppTheme.spaceSm),
+
+          // Chat Button
+          GestureDetector(
+            onTap: () => _navigateToChat(userName),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spaceLg,
+                vertical: AppTheme.spaceXs,
+              ),
+              decoration: BoxDecoration(
+                color: AppTheme.darkGray,
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: const Text(
+                'Chat',
+                style: TextStyle(
+                  color: AppTheme.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: AppTheme.spaceSm),
+
+          // Prepare Message Button
+          GestureDetector(
+            onTap: () => _prepareMessage(userName),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spaceMd,
+                vertical: AppTheme.spaceSm,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFF64B5F6), // Light blue
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: const Text(
+                'PREPARE A MESSAGE',
+                style: TextStyle(
+                  color: AppTheme.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
             ),
           ),
         ],
