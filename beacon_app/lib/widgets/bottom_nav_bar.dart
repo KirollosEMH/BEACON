@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../views/landing.dart';
-import '../views/resource.dart';
+import '../views/resources.dart';
 import '../views/profile.dart';
 
 class BottomNavBar extends StatelessWidget {
@@ -55,7 +55,7 @@ class BottomNavBar extends StatelessWidget {
                     Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => const ResourcePage(),
+                        builder: (context) => const ResourcesScreen(),
                       ),
                     );
                   }
