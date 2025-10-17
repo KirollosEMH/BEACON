@@ -13,10 +13,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
 
   // Sample user data with distances
   final List<Map<String, dynamic>> users = [
-    {'id': 1, 'name': 'User 1', 'distance': '30m'},
-    {'id': 2, 'name': 'User 2', 'distance': '90m'},
-    {'id': 3, 'name': 'User 3', 'distance': '120m'},
-    {'id': 4, 'name': 'User 4', 'distance': '250m'},
+    {'id': 1, 'name': 'User 1', 'distance': '30m'},   // Green - Close
+    {'id': 2, 'name': 'User 2', 'distance': '90m'},   // Yellow - Medium
+    {'id': 3, 'name': 'User 3', 'distance': '120m'},  // Yellow - Medium
+    {'id': 4, 'name': 'User 4', 'distance': '250m'},  // Red - Far
   ];
 
   @override
@@ -34,6 +34,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
   }
 
   void _prepareMessage(String userName) {
+    // Handle prepare message functionality
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Preparing message for $userName'),
@@ -42,12 +43,18 @@ class _NetworkScreenState extends State<NetworkScreen> {
     );
   }
 
+  // Function to determine badge color based on distance
   Color _getDistanceColor(String distance) {
-    final int numericDistance =
-        int.tryParse(distance.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    if (numericDistance <= 50) return AppTheme.success;
-    if (numericDistance <= 150) return AppTheme.warning;
-    return AppTheme.error;
+    // Extract the numeric value from distance string (e.g., "25m" -> 25)
+    final numericDistance = int.tryParse(distance.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    
+    if (numericDistance <= 50) {
+      return AppTheme.success; // Green for close (0-50m)
+    } else if (numericDistance <= 150) {
+      return AppTheme.warning; // Yellow for medium (51-150m)
+    } else {
+      return AppTheme.error; // Red for far (>150m)
+    }
   }
 
   @override
@@ -62,13 +69,16 @@ class _NetworkScreenState extends State<NetworkScreen> {
               padding: const EdgeInsets.all(AppTheme.spaceLg),
               child: Row(
                 children: [
+                  // Back Button
                   IconButton(
                     icon: const Icon(Icons.arrow_back_ios, size: 20),
                     color: AppTheme.textPrimary,
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () {
+                      Navigator.pop(context);
+                    },
                   ),
                   const SizedBox(width: AppTheme.spaceSm),
-
+                  
                   // Search Bar
                   Expanded(
                     child: Container(
@@ -95,14 +105,15 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       ),
                     ),
                   ),
+                  
                   const SizedBox(width: AppTheme.spaceSm),
-
+                  
                   // Signal Icon Button
                   Container(
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFA5D6A7),
+                      color: const Color(0xFFA5D6A7), // Light green
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: IconButton(
@@ -116,31 +127,30 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 ],
               ),
             ),
-
+            
             // Users Grid
             Expanded(
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
+                padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
                 child: GridView.builder(
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: AppTheme.spaceLg,
                     mainAxisSpacing: AppTheme.spaceLg,
                     childAspectRatio: 0.85,
                   ),
                   itemCount: users.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final Map<String, dynamic> user = users[index];
-                    final String name = (user['name'] ?? 'User').toString();
-                    final String distance = (user['distance'] ?? '0m').toString();
-                    return _buildUserCard(name, distance);
+                  itemBuilder: (context, index) {
+                    final user = users[index];
+                    return _buildUserCard(
+                      user['name'] ?? 'User',
+                      user['distance'] ?? '0m',
+                    );
                   },
                 ),
               ),
             ),
-
+            
             // Voice Command Button at bottom
             Padding(
               padding: const EdgeInsets.all(AppTheme.spaceXl),
@@ -151,7 +161,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     height: 70,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFFFFAB91),
+                      color: const Color(0xFFFFAB91), // Light coral/salmon color
                       boxShadow: [
                         BoxShadow(
                           color: const Color(0xFFFFAB91).withOpacity(0.4),
@@ -164,6 +174,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       icon: const Icon(Icons.mic, size: 32),
                       color: AppTheme.white,
                       onPressed: () {
+                        // Handle voice command
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text('Voice command activated'),
@@ -191,8 +202,8 @@ class _NetworkScreenState extends State<NetworkScreen> {
   }
 
   Widget _buildUserCard(String userName, String distance) {
-    final Color badgeColor = _getDistanceColor(distance);
-
+    final badgeColor = _getDistanceColor(distance);
+    
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.white,
@@ -220,6 +231,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   color: AppTheme.textPrimary,
                 ),
               ),
+              // Distance Badge
               Positioned(
                 top: -8,
                 right: -15,
@@ -229,7 +241,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: badgeColor,
+                    color: badgeColor, // Dynamic color based on distance
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
@@ -251,9 +263,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               ),
             ],
           ),
-
+          
           const SizedBox(height: AppTheme.spaceMd),
-
+          
           // User Name
           Text(
             userName,
@@ -263,9 +275,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               color: AppTheme.textPrimary,
             ),
           ),
-
+          
           const SizedBox(height: AppTheme.spaceSm),
-
+          
           // Chat Button
           GestureDetector(
             onTap: () => _navigateToChat(userName),
@@ -288,9 +300,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
               ),
             ),
           ),
-
+          
           const SizedBox(height: AppTheme.spaceSm),
-
+          
           // Prepare Message Button
           GestureDetector(
             onTap: () => _prepareMessage(userName),
@@ -300,7 +312,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 vertical: AppTheme.spaceSm,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF64B5F6),
+                color: const Color(0xFF64B5F6), // Light blue
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
               child: const Text(
