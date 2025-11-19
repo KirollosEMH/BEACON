@@ -21,9 +21,75 @@ class AppDatabase {
     
     return await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: _createDB,
+      onUpgrade: _upgradeDB,
     );
+  }
+
+  Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+      const textType = 'TEXT NOT NULL';
+      const integerType = 'INTEGER NOT NULL';
+      const textTypeNullable = 'TEXT';
+      const integerTypeNullable = 'INTEGER';
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS devices (
+          deviceId TEXT PRIMARY KEY,
+          deviceName $textType,
+          lastSeen $textType,
+          signalStrength $integerType,
+          status $textType
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS messages (
+          id $idType,
+          senderDeviceId $textType,
+          receiverDeviceId $textTypeNullable,
+          message $textType,
+          timestamp $textType,
+          messageType $textType,
+          delivered $integerType
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS resources (
+          id $idType,
+          userId $integerTypeNullable,
+          type $textType,
+          quantity $integerType,
+          status $textType,
+          timestamp $textType
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS alerts (
+          id $idType,
+          alertType $textType,
+          message $textType,
+          senderDeviceId $textType,
+          timestamp $textType,
+          priority $integerType
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS activity_logs (
+          id $idType,
+          eventType $textType,
+          description $textType,
+          timestamp $textType
+        )
+      ''');
+
+      print('[DB] Upgraded database from version $oldVersion to $newVersion');
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {

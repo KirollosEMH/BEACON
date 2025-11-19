@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/user.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../database/viewmodels/user_viewmodel.dart';
 import '../database/models/user_model.dart';
+import 'debug_database.dart';
 
 class ProfilePage extends StatefulWidget { 
   const ProfilePage({super.key});
@@ -30,30 +30,7 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
-  User _convertToDisplayUser(UserViewModel viewModel) {
-    if (viewModel.user == null) {
-      return User(
-        name: 'Guest User',
-        bloodType: 'O+',
-        primaryPhone: '',
-        emergencyContacts: [],
-      );
-    }
-    
-    final emergencyContactsList = viewModel.emergencyContacts.map((contact) {
-      return EmergencyContact(
-        name: contact.name,
-        phone: contact.phone,
-      );
-    }).toList();
-    
-    return User(
-      name: viewModel.user!.name,
-      bloodType: viewModel.user!.bloodType,
-      primaryPhone: viewModel.user!.primaryPhone,
-      emergencyContacts: emergencyContactsList,
-    );
-  }
+
 
   String? _validateName(String? value) {
     if (value == null || value.isEmpty) {
@@ -251,8 +228,6 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: Colors.transparent,
       builder: (context) => Consumer<UserViewModel>(
         builder: (context, vm, child) {
-          final user = _convertToDisplayUser(vm);
-          
           return DraggableScrollableSheet(
             initialChildSize: 0.85,
             minChildSize: 0.4,
@@ -297,7 +272,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ],
                       ),
-                      if (user.emergencyContacts.isNotEmpty)
+                      if (vm.emergencyContacts.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
@@ -314,7 +289,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 const Divider(height: 1),
                 // Scrollable contact list with reordering
                 Expanded(
-                  child: user.emergencyContacts.isEmpty
+                  child: vm.emergencyContacts.isEmpty
                       ? Center(
                           child: Text(
                             'No emergency contacts',
@@ -327,15 +302,15 @@ class _ProfilePageState extends State<ProfilePage> {
                       : ReorderableListView.builder(
                           scrollController: scrollController,
                           padding: const EdgeInsets.all(20),
-                          itemCount: user.emergencyContacts.length,
+                          itemCount: vm.emergencyContacts.length,
                           onReorder: (oldIndex, newIndex) async {
                             await viewModel.reorderEmergencyContacts(oldIndex, newIndex);
                           },
                           itemBuilder: (context, index) => Padding(
-                            key: ValueKey(user.emergencyContacts[index].phone + user.emergencyContacts[index].name + index.toString()),
+                            key: ValueKey(vm.emergencyContacts[index].phone + vm.emergencyContacts[index].name + index.toString()),
                             padding: const EdgeInsets.only(bottom: 12),
                             child: _buildEmergencyContactCard(
-                              contact: user.emergencyContacts[index],
+                              contact: vm.emergencyContacts[index],
                               showDragHandle: true,
                               onDelete: () {
                                 // Show confirmation dialog
@@ -387,7 +362,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildEmergencyContactCard({
-    required EmergencyContact contact,
+    required EmergencyContactModel contact,
     required VoidCallback onDelete,
     bool showDragHandle = false,
   }) {
@@ -642,8 +617,6 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     return Consumer<UserViewModel>(
       builder: (context, viewModel, child) {
-        final user = _convertToDisplayUser(viewModel);
-        
         return Scaffold(
           backgroundColor: AppTheme.white,
           appBar: AppBar(
@@ -653,6 +626,20 @@ class _ProfilePageState extends State<ProfilePage> {
               style: TextStyle(color: Color.fromARGB(255, 0, 0, 0)),
             ),
             elevation: 0,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.bug_report, color: AppTheme.primaryRed),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const DebugDatabaseScreen(),
+                    ),
+                  );
+                },
+                tooltip: 'Database Debug',
+              ),
+            ],
           ),
           bottomNavigationBar: _buildBottomNavigationBar(),
           body: viewModel.isLoading
@@ -685,22 +672,22 @@ class _ProfilePageState extends State<ProfilePage> {
               // Name Field
               _buildTextInfoField(
                 label: 'Your Name',
-                value: user.name,
-                onEdit: () => _editField('name', user.name),
+                value: viewModel.user?.name ?? '',
+                onEdit: () => _editField('name', viewModel.user?.name ?? ''),
               ),
               const SizedBox(height: 10),
 
               // Primary Phone Field
               _buildTextInfoField(
                 label: 'Primary Phone',
-                value: user.primaryPhone,
-                onEdit: () => _editField('primary phone', user.primaryPhone),
+                value: viewModel.user?.primaryPhone ?? '',
+                onEdit: () => _editField('primary phone', viewModel.user?.primaryPhone ?? ''),
               ),
 
               const SizedBox(height: 10),
               _buildDropdownMenu(
                 label: 'Blood type',
-                currentValue: user.bloodType,
+                currentValue: viewModel.user?.bloodType ?? 'O+',
                 options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
                 onChanged: (newValue) async {
                   if (newValue != null) {
@@ -748,27 +735,27 @@ class _ProfilePageState extends State<ProfilePage> {
 
               // Emergency Contact Cards (limited view)
               ...List.generate(
-                user.emergencyContacts.length > _initialContactsToShow 
+                viewModel.emergencyContacts.length > _initialContactsToShow 
                     ? _initialContactsToShow 
-                    : user.emergencyContacts.length,
+                    : viewModel.emergencyContacts.length,
                 (index) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _buildEmergencyContactCard(
-                    contact: user.emergencyContacts[index],
+                    contact: viewModel.emergencyContacts[index],
                     onDelete: () => _deleteEmergencyContact(index),
                   ),
                 ),
               ),
 
               // Show More button
-              if (user.emergencyContacts.length > _initialContactsToShow)
+              if (viewModel.emergencyContacts.length > _initialContactsToShow)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: TextButton.icon(
                     onPressed: _showAllContactsBottomSheet,
                     icon: const Icon(Icons.expand_more),
                     label: Text(
-                      'Show ${user.emergencyContacts.length - _initialContactsToShow} more',
+                      'Show ${viewModel.emergencyContacts.length - _initialContactsToShow} more',
                       style: const TextStyle(fontSize: 14),
                     ),
                     style: TextButton.styleFrom(
