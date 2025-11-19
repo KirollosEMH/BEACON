@@ -1,0 +1,71 @@
+import 'package:sqflite_sqlcipher/sqflite.dart';
+import 'package:path/path.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
+
+class AppDatabase {
+  static final AppDatabase instance = AppDatabase._init();
+  static Database? _database;
+
+  AppDatabase._init();
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    _database = await _initDB('beacon.db');
+    return _database!;
+  }
+
+  Future<Database> _initDB(String filePath) async {
+    final Directory appDocumentsDir = await getApplicationDocumentsDirectory();
+    final String dbPath = join(appDocumentsDir.path, filePath);
+    
+    return await openDatabase(
+      dbPath,
+      version: 1,
+      onCreate: _createDB,
+    );
+  }
+
+  Future<void> _createDB(Database db, int version) async {
+    const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    const textType = 'TEXT NOT NULL';
+    const integerType = 'INTEGER NOT NULL';
+
+    await db.execute('''
+      CREATE TABLE users (
+        id $idType,
+        name $textType,
+        bloodType $textType,
+        primaryPhone $textType
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE emergency_contacts (
+        id $idType,
+        userId $integerType,
+        name $textType,
+        phone $textType,
+        displayOrder $integerType,
+        FOREIGN KEY (userId) REFERENCES users (id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  Future<bool> isDatabaseInitialized() async {
+    try {
+      final db = await database;
+      final result = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='users'"
+      );
+      return result.isNotEmpty;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  Future<void> close() async {
+    final db = await database;
+    await db.close();
+  }
+}
