@@ -30,6 +30,8 @@ class AppDatabase {
     const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
     const textType = 'TEXT NOT NULL';
     const integerType = 'INTEGER NOT NULL';
+    const textTypeNullable = 'TEXT';
+    const integerTypeNullable = 'INTEGER';
 
     await db.execute('''
       CREATE TABLE users (
@@ -50,6 +52,61 @@ class AppDatabase {
         FOREIGN KEY (userId) REFERENCES users (id) ON DELETE CASCADE
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE devices (
+        deviceId TEXT PRIMARY KEY,
+        deviceName $textType,
+        lastSeen $textType,
+        signalStrength $integerType,
+        status $textType
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE messages (
+        id $idType,
+        senderDeviceId $textType,
+        receiverDeviceId $textTypeNullable,
+        message $textType,
+        timestamp $textType,
+        messageType $textType,
+        delivered $integerType
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE resources (
+        id $idType,
+        userId $integerTypeNullable,
+        type $textType,
+        quantity $integerType,
+        status $textType,
+        timestamp $textType
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE alerts (
+        id $idType,
+        alertType $textType,
+        message $textType,
+        senderDeviceId $textType,
+        timestamp $textType,
+        priority $integerType
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE activity_logs (
+        id $idType,
+        eventType $textType,
+        description $textType,
+        timestamp $textType
+      )
+    ''');
+
+    print('[DB] All tables created successfully');
   }
 
   Future<bool> isDatabaseInitialized() async {

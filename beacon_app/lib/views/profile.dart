@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/user.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../database/viewmodels/user_viewmodel.dart';
+import '../database/models/user_model.dart';
 
 class ProfilePage extends StatefulWidget { 
   const ProfilePage({super.key});
@@ -14,19 +17,43 @@ class _ProfilePageState extends State<ProfilePage> {
   
   static const int _initialContactsToShow = 2;
 
-  // Sample user data
-  User user = User(
-    name: 'Mohsen Madkour',
-    bloodType: 'A+',
-    primaryPhone: '+20 123 456 7890',
-    emergencyContacts: [
-      EmergencyContact(name: 'Ambulance', phone: '123'),
-      EmergencyContact(name: 'Police', phone: '122'),
-      EmergencyContact(name: 'Fire Department', phone: '180'),
-      EmergencyContact(name: 'Dad', phone: '+20 100 123 4567'),
-      EmergencyContact(name: 'Mom', phone: '+20 100 765 4321'),
-    ],
-  );
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final viewModel = Provider.of<UserViewModel>(context, listen: false);
+      await viewModel.loadUser();
+      
+      if (viewModel.user == null) {
+        await viewModel.createUser('Guest User', 'O+', '');
+      }
+    });
+  }
+
+  User _convertToDisplayUser(UserViewModel viewModel) {
+    if (viewModel.user == null) {
+      return User(
+        name: 'Guest User',
+        bloodType: 'O+',
+        primaryPhone: '',
+        emergencyContacts: [],
+      );
+    }
+    
+    final emergencyContactsList = viewModel.emergencyContacts.map((contact) {
+      return EmergencyContact(
+        name: contact.name,
+        phone: contact.phone,
+      );
+    }).toList();
+    
+    return User(
+      name: viewModel.user!.name,
+      bloodType: viewModel.user!.bloodType,
+      primaryPhone: viewModel.user!.primaryPhone,
+      emergencyContacts: emergencyContactsList,
+    );
+  }
 
   String? _validateName(String? value) {
     if (value == null || value.isEmpty) {
@@ -83,26 +110,28 @@ class _ProfilePageState extends State<ProfilePage> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               if (formKey.currentState!.validate()) {
-                setState(() {
+                final viewModel = Provider.of<UserViewModel>(context, listen: false);
+                
+                if (viewModel.user == null) {
                   if (field == 'name') {
-                    user = User(
-                      name: controller.text,
-                      bloodType: user.bloodType,
-                      primaryPhone: user.primaryPhone,
-                      emergencyContacts: user.emergencyContacts,
-                    );
+                    await viewModel.createUser(controller.text, 'O+', '');
                   } else if (field == 'primary phone') {
-                    user = User(
-                      name: user.name,
-                      bloodType: user.bloodType,
-                      primaryPhone: controller.text,
-                      emergencyContacts: user.emergencyContacts,
-                    );
+                    await viewModel.createUser('Guest User', 'O+', controller.text);
                   }
-                });
-                Navigator.pop(context);
+                } else {
+                  final currentUser = viewModel.user!;
+                  await viewModel.updateUser(
+                    field == 'name' ? controller.text : currentUser.name,
+                    currentUser.bloodType,
+                    field == 'primary phone' ? controller.text : currentUser.primaryPhone,
+                  );
+                }
+                
+                if (mounted) {
+                  Navigator.pop(context);
+                }
               }
             },
             child: const Text('Save'),
@@ -155,24 +184,20 @@ class _ProfilePageState extends State<ProfilePage> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               if (formKey.currentState!.validate()) {
-                setState(() {
-                  final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
-                  updatedContacts.add(
-                    EmergencyContact(
-                      name: nameController.text,
-                      phone: phoneController.text,
-                    ),
+                final viewModel = Provider.of<UserViewModel>(context, listen: false);
+                
+                if (viewModel.user != null) {
+                  await viewModel.addEmergencyContact(
+                    nameController.text,
+                    phoneController.text,
                   );
-                  user = User(
-                    name: user.name,
-                    bloodType: user.bloodType,
-                    primaryPhone: user.primaryPhone,
-                    emergencyContacts: updatedContacts,
-                  );
-                });
-                Navigator.pop(context);
+                }
+                
+                if (mounted) {
+                  Navigator.pop(context);
+                }
               }
             },
             child: const Text('Add'),
@@ -183,6 +208,8 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _deleteEmergencyContact(int index) {
+    final viewModel = Provider.of<UserViewModel>(context, listen: false);
+    
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -194,18 +221,16 @@ class _ProfilePageState extends State<ProfilePage> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              setState(() {
-                final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
-                updatedContacts.removeAt(index);
-                user = User(
-                  name: user.name,
-                  bloodType: user.bloodType,
-                  primaryPhone: user.primaryPhone,
-                  emergencyContacts: updatedContacts,
-                );
-              });
-              Navigator.pop(context);
+            onPressed: () async {
+              if (viewModel.emergencyContacts.length > index) {
+                final contactId = viewModel.emergencyContacts[index].id;
+                if (contactId != null) {
+                  await viewModel.deleteEmergencyContact(contactId);
+                }
+              }
+              if (mounted) {
+                Navigator.pop(context);
+              }
             },
             style: TextButton.styleFrom(
               foregroundColor: AppTheme.primaryRed,
@@ -218,21 +243,26 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _showAllContactsBottomSheet() {
+    final viewModel = Provider.of<UserViewModel>(context, listen: false);
+    
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => DraggableScrollableSheet(
-          initialChildSize: 0.85,
-          minChildSize: 0.4,
-          maxChildSize: 0.85,
-          builder: (context, scrollController) => Container(
-            decoration: const BoxDecoration(
-              color: AppTheme.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: Column(
+      builder: (context) => Consumer<UserViewModel>(
+        builder: (context, vm, child) {
+          final user = _convertToDisplayUser(vm);
+          
+          return DraggableScrollableSheet(
+            initialChildSize: 0.85,
+            minChildSize: 0.4,
+            maxChildSize: 0.85,
+            builder: (context, scrollController) => Container(
+              decoration: const BoxDecoration(
+                color: AppTheme.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Column(
               children: [
                 // Drag handle
                 Container(
@@ -298,23 +328,8 @@ class _ProfilePageState extends State<ProfilePage> {
                           scrollController: scrollController,
                           padding: const EdgeInsets.all(20),
                           itemCount: user.emergencyContacts.length,
-                          onReorder: (oldIndex, newIndex) {
-                            setState(() {
-                              if (newIndex > oldIndex) {
-                                newIndex -= 1;
-                              }
-                              final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
-                              final item = updatedContacts.removeAt(oldIndex);
-                              updatedContacts.insert(newIndex, item);
-                              user = User(
-                                name: user.name,
-                                bloodType: user.bloodType,
-                                primaryPhone: user.primaryPhone,
-                                emergencyContacts: updatedContacts,
-                              );
-                            });
-                            // Update modal state
-                            setModalState(() {});
+                          onReorder: (oldIndex, newIndex) async {
+                            await viewModel.reorderEmergencyContacts(oldIndex, newIndex);
                           },
                           itemBuilder: (context, index) => Padding(
                             key: ValueKey(user.emergencyContacts[index].phone + user.emergencyContacts[index].name + index.toString()),
@@ -335,28 +350,18 @@ class _ProfilePageState extends State<ProfilePage> {
                                         child: const Text('Cancel'),
                                       ),
                                       TextButton(
-                                        onPressed: () {
-                                          // Close dialog first
+                                        onPressed: () async {
                                           Navigator.pop(dialogContext);
                                           
-                                          // Update state
-                                          setState(() {
-                                            final updatedContacts = List<EmergencyContact>.from(user.emergencyContacts);
-                                            updatedContacts.removeAt(index);
-                                            user = User(
-                                              name: user.name,
-                                              bloodType: user.bloodType,
-                                              primaryPhone: user.primaryPhone,
-                                              emergencyContacts: updatedContacts,
-                                            );
-                                          });
-                                          
-                                          // Update modal state
-                                          setModalState(() {});
-                                          
-                                          // Close bottom sheet if no contacts left
-                                          if (user.emergencyContacts.isEmpty) {
-                                            Navigator.pop(context);
+                                          if (vm.emergencyContacts.length > index) {
+                                            final contactId = vm.emergencyContacts[index].id;
+                                            if (contactId != null) {
+                                              await viewModel.deleteEmergencyContact(contactId);
+                                              
+                                              if (vm.emergencyContacts.isEmpty && context.mounted) {
+                                                Navigator.pop(context);
+                                              }
+                                            }
                                           }
                                         },
                                         style: TextButton.styleFrom(
@@ -373,9 +378,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                 ),
               ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -634,18 +640,24 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.white,
-      appBar: AppBar(
-        backgroundColor: const Color.fromARGB(0, 255, 255, 255),
-        title: const Text(
-          'User Profile',
-          style: TextStyle(color: Color.fromARGB(255, 0, 0, 0)),
-        ),
-        elevation: 0,
-      ),
-      bottomNavigationBar: _buildBottomNavigationBar(),
-      body:  SingleChildScrollView(
+    return Consumer<UserViewModel>(
+      builder: (context, viewModel, child) {
+        final user = _convertToDisplayUser(viewModel);
+        
+        return Scaffold(
+          backgroundColor: AppTheme.white,
+          appBar: AppBar(
+            backgroundColor: const Color.fromARGB(0, 255, 255, 255),
+            title: const Text(
+              'User Profile',
+              style: TextStyle(color: Color.fromARGB(255, 0, 0, 0)),
+            ),
+            elevation: 0,
+          ),
+          bottomNavigationBar: _buildBottomNavigationBar(),
+          body: viewModel.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(20.0),
           child: Column(
@@ -690,16 +702,16 @@ class _ProfilePageState extends State<ProfilePage> {
                 label: 'Blood type',
                 currentValue: user.bloodType,
                 options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
-                onChanged: (newValue) {
+                onChanged: (newValue) async {
                   if (newValue != null) {
-                    setState(() {
-                      user = User(
-                        name: user.name,
-                        bloodType: newValue,
-                        primaryPhone: user.primaryPhone,
-                        emergencyContacts: user.emergencyContacts,
+                    final viewModel = Provider.of<UserViewModel>(context, listen: false);
+                    if (viewModel.user != null) {
+                      await viewModel.updateUser(
+                        viewModel.user!.name,
+                        newValue,
+                        viewModel.user!.primaryPhone,
                       );
-                    });
+                    }
                   }
                 },
               ),
@@ -780,7 +792,9 @@ class _ProfilePageState extends State<ProfilePage> {
             ],
           ),
         ),
-      )
+          ),
+        );
+      },
     );
   }
 }
