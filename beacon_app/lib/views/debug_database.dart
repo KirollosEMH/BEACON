@@ -7,7 +7,9 @@ import '../database/viewmodels/message_viewmodel.dart';
 import '../database/viewmodels/resource_viewmodel.dart';
 import '../database/viewmodels/alert_viewmodel.dart';
 import '../database/viewmodels/activity_log_viewmodel.dart';
+import '../database/viewmodels/notification_viewmodel.dart';
 import '../database/models/device_model.dart';
+import '../database/models/notification_model.dart';
 import '../theme/app_theme.dart';
 
 class DebugDatabaseScreen extends StatefulWidget {
@@ -31,6 +33,7 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
     context.read<ResourceViewModel>().loadResources();
     context.read<AlertViewModel>().loadAlerts();
     context.read<ActivityLogViewModel>().loadLogs();
+    context.read<NotificationViewModel>().loadNotifications();
   }
 
   void _showAddTestDataDialog() {
@@ -98,6 +101,26 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
 
       await activityVM.logUserAction('test_data_generation', 'Generated test data successfully');
 
+      final notificationVM = context.read<NotificationViewModel>();
+      await notificationVM.createNotification(
+        'notif_001',
+        'Emergency Alert',
+        'This is a test emergency notification',
+        NotificationType.emergency,
+      );
+      await notificationVM.createNotification(
+        'notif_002',
+        'Device Connected',
+        'New device connected to the network',
+        NotificationType.device,
+      );
+      await notificationVM.createNotification(
+        'notif_003',
+        'System Info',
+        'System check completed successfully',
+        NotificationType.info,
+      );
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Test data generated successfully')),
@@ -148,6 +171,8 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
           _buildAlertsSection(),
           const SizedBox(height: 16),
           _buildActivityLogsSection(),
+          const SizedBox(height: 16),
+          _buildNotificationsSection(),
         ],
       ),
     );
@@ -429,6 +454,58 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
                 ListTile(
                   title: Text('... and ${viewModel.logs.length - 15} more'),
                 ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildNotificationsSection() {
+    return Consumer<NotificationViewModel>(
+      builder: (context, viewModel, child) {
+        return Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.notifications, color: AppTheme.primaryRed),
+            title: Text('Notifications (${viewModel.notifications.length})'),
+            subtitle: Text('Unread: ${viewModel.unreadCount}'),
+            children: [
+              if (viewModel.notifications.isEmpty)
+                const ListTile(
+                  title: Text('No notifications'),
+                  subtitle: Text('Notifications will appear here'),
+                )
+              else
+                ...viewModel.notifications.map((notification) {
+                  return ListTile(
+                    leading: Icon(
+                      notification.notificationType.icon,
+                      color: notification.notificationType.color,
+                    ),
+                    title: Text(notification.title),
+                    subtitle: Text(
+                      '${notification.message}\n'
+                      'Type: ${notification.type}\n'
+                      'Read: ${notification.isRead == 1 ? "Yes" : "No"}\n'
+                      'Time: ${_formatTimestamp(notification.timestamp)}',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (notification.isRead == 0)
+                          IconButton(
+                            icon: const Icon(Icons.mark_email_read, size: 20),
+                            onPressed: () => viewModel.markAsRead(notification.id),
+                            tooltip: 'Mark as read',
+                          ),
+                        IconButton(
+                          icon: const Icon(Icons.delete, size: 20),
+                          onPressed: () => viewModel.deleteNotification(notification.id),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
             ],
           ),
         );
