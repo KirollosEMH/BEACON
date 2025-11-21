@@ -21,7 +21,7 @@ class AppDatabase {
     
     return await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -89,6 +89,24 @@ class AppDatabase {
       ''');
 
       print('[DB] Upgraded database from version $oldVersion to $newVersion');
+    }
+
+    if (oldVersion < 3) {
+      const textType = 'TEXT NOT NULL';
+      const integerType = 'INTEGER NOT NULL';
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS notifications (
+          id TEXT PRIMARY KEY,
+          title $textType,
+          message $textType,
+          timestamp $textType,
+          type $textType,
+          isRead $integerType DEFAULT 0
+        )
+      ''');
+
+      print('[DB] Notifications table created in upgrade to version 3');
     }
   }
 
@@ -172,6 +190,17 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE notifications (
+        id TEXT PRIMARY KEY,
+        title $textType,
+        message $textType,
+        timestamp $textType,
+        type $textType,
+        isRead $integerType DEFAULT 0
+      )
+    ''');
+
     print('[DB] All tables created successfully');
   }
 
@@ -179,9 +208,9 @@ class AppDatabase {
     try {
       final db = await database;
       final result = await db.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='users'"
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users', 'emergency_contacts', 'devices', 'messages', 'resources', 'alerts', 'activity_logs', 'notifications')"
       );
-      return result.isNotEmpty;
+      return result.length == 8;
     } catch (e) {
       return false;
     }

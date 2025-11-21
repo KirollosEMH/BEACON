@@ -9,6 +9,7 @@ import 'database/viewmodels/message_viewmodel.dart';
 import 'database/viewmodels/resource_viewmodel.dart';
 import 'database/viewmodels/alert_viewmodel.dart';
 import 'database/viewmodels/activity_log_viewmodel.dart';
+import 'database/viewmodels/notification_viewmodel.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +37,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ResourceViewModel()),
         ChangeNotifierProvider(create: (_) => AlertViewModel()),
         ChangeNotifierProvider(create: (_) => ActivityLogViewModel()),
+        ChangeNotifierProvider(create: (_) => NotificationViewModel()),
       ],
       child: MaterialApp(
         title: 'BEACON',
