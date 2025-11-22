@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../models/notification_item.dart';
+import '../database/models/notification_model.dart';
 import '../theme/app_theme.dart';
 
 /// Popup widget that shows notifications
 class NotificationsPopup extends StatelessWidget {
-  final List<NotificationItem> notifications;
+  final List<NotificationModel> notifications;
   final VoidCallback? onClearAll;
   final Function(String)? onMarkAsRead;
 
@@ -18,7 +18,7 @@ class NotificationsPopup extends StatelessWidget {
   /// Show the notifications popup as a modal bottom sheet
   static void show(
     BuildContext context, {
-    required List<NotificationItem> notifications,
+    required List<NotificationModel> notifications,
     VoidCallback? onClearAll,
     Function(String)? onMarkAsRead,
   }) {
@@ -97,7 +97,7 @@ class NotificationsPopup extends StatelessWidget {
                       return _NotificationCard(
                         notification: notification,
                         onTap: () {
-                          if (!notification.isRead && onMarkAsRead != null) {
+                          if (notification.isRead == 0 && onMarkAsRead != null) {
                             onMarkAsRead!(notification.id);
                           }
                         },
@@ -146,7 +146,7 @@ class NotificationsPopup extends StatelessWidget {
 }
 
 class _NotificationCard extends StatelessWidget {
-  final NotificationItem notification;
+  final NotificationModel notification;
   final VoidCallback? onTap;
 
   const _NotificationCard({required this.notification, this.onTap});
@@ -159,7 +159,7 @@ class _NotificationCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(AppTheme.spaceMd),
         decoration: BoxDecoration(
-          color: notification.isRead
+          color: notification.isRead == 1
               ? AppTheme.white
               : AppTheme.veryLightRed.withOpacity(0.3),
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -173,12 +173,12 @@ class _NotificationCard extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: notification.type.color.withOpacity(0.1),
+                color: notification.notificationType.color.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                notification.type.icon,
-                color: notification.type.color,
+                notification.notificationType.icon,
+                color: notification.notificationType.color,
                 size: 20,
               ),
             ),
@@ -202,7 +202,7 @@ class _NotificationCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (!notification.isRead)
+                      if (notification.isRead == 0)
                         Container(
                           width: 8,
                           height: 8,
@@ -222,7 +222,7 @@ class _NotificationCard extends StatelessWidget {
                   ),
                   const SizedBox(height: AppTheme.spaceXs),
                   Text(
-                    _formatTimestamp(notification.timestamp),
+                    _formatTimestamp(notification),
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppTheme.textHint,
@@ -237,7 +237,8 @@ class _NotificationCard extends StatelessWidget {
     );
   }
 
-  String _formatTimestamp(DateTime timestamp) {
+  String _formatTimestamp(NotificationModel notification) {
+    final timestamp = notification.dateTime;
     final now = DateTime.now();
     final difference = now.difference(timestamp);
 
