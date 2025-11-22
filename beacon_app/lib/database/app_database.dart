@@ -21,10 +21,17 @@ class AppDatabase {
     
     return await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
+      onConfigure: _onConfigure,
     );
+  }
+
+  /// Enable foreign key constraints
+  Future<void> _onConfigure(Database db) async {
+    await db.execute('PRAGMA foreign_keys = ON');
+    print('[DB] Foreign key constraints enabled');
   }
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -108,6 +115,91 @@ class AppDatabase {
 
       print('[DB] Notifications table created in upgrade to version 3');
     }
+
+    if (oldVersion < 4) {
+      print('[DB] Adding foreign key constraints (v3 -> v4)...');
+      
+      const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+      const textType = 'TEXT NOT NULL';
+      const integerType = 'INTEGER NOT NULL';
+      const textTypeNullable = 'TEXT';
+
+      // Backup existing data
+      final messages = await db.query('messages');
+      final resources = await db.query('resources');
+      final alerts = await db.query('alerts');
+
+      // Drop old tables
+      await db.execute('DROP TABLE IF EXISTS messages');
+      await db.execute('DROP TABLE IF EXISTS resources');
+      await db.execute('DROP TABLE IF EXISTS alerts');
+
+      // Recreate tables with foreign keys
+      await db.execute('''
+        CREATE TABLE messages (
+          id $idType,
+          senderDeviceId $textType,
+          receiverDeviceId $textTypeNullable,
+          message $textType,
+          timestamp $textType,
+          messageType $textType,
+          delivered $integerType,
+          FOREIGN KEY (senderDeviceId) REFERENCES devices (deviceId) ON DELETE CASCADE,
+          FOREIGN KEY (receiverDeviceId) REFERENCES devices (deviceId) ON DELETE SET NULL
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE resources (
+          id $idType,
+          userId $integerType,
+          type $textType,
+          quantity $integerType,
+          status $textType,
+          timestamp $textType,
+          FOREIGN KEY (userId) REFERENCES users (id) ON DELETE CASCADE
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE alerts (
+          id $idType,
+          alertType $textType,
+          message $textType,
+          senderDeviceId $textType,
+          timestamp $textType,
+          priority $integerType,
+          FOREIGN KEY (senderDeviceId) REFERENCES devices (deviceId) ON DELETE CASCADE
+        )
+      ''');
+
+      // Restore data (skip records that violate FK constraints)
+      for (var message in messages) {
+        try {
+          await db.insert('messages', message, conflictAlgorithm: ConflictAlgorithm.ignore);
+        } catch (e) {
+          print('[DB] Skipped message ${message['id']} - FK constraint violation');
+        }
+      }
+
+      for (var resource in resources) {
+        try {
+          await db.insert('resources', resource, conflictAlgorithm: ConflictAlgorithm.ignore);
+        } catch (e) {
+          print('[DB] Skipped resource ${resource['id']} - FK constraint violation');
+        }
+      }
+
+      for (var alert in alerts) {
+        try {
+          await db.insert('alerts', alert, conflictAlgorithm: ConflictAlgorithm.ignore);
+        } catch (e) {
+          print('[DB] Skipped alert ${alert['id']} - FK constraint violation');
+        }
+      }
+
+      print('[DB] Foreign key constraints added successfully');
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -155,18 +247,21 @@ class AppDatabase {
         message $textType,
         timestamp $textType,
         messageType $textType,
-        delivered $integerType
+        delivered $integerType,
+        FOREIGN KEY (senderDeviceId) REFERENCES devices (deviceId) ON DELETE CASCADE,
+        FOREIGN KEY (receiverDeviceId) REFERENCES devices (deviceId) ON DELETE SET NULL
       )
     ''');
 
     await db.execute('''
       CREATE TABLE resources (
         id $idType,
-        userId $integerTypeNullable,
+        userId $integerType,
         type $textType,
         quantity $integerType,
         status $textType,
-        timestamp $textType
+        timestamp $textType,
+        FOREIGN KEY (userId) REFERENCES users (id) ON DELETE CASCADE
       )
     ''');
 
@@ -177,7 +272,8 @@ class AppDatabase {
         message $textType,
         senderDeviceId $textType,
         timestamp $textType,
-        priority $integerType
+        priority $integerType,
+        FOREIGN KEY (senderDeviceId) REFERENCES devices (deviceId) ON DELETE CASCADE
       )
     ''');
 
@@ -210,8 +306,16 @@ class AppDatabase {
       final result = await db.rawQuery(
         "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users', 'emergency_contacts', 'devices', 'messages', 'resources', 'alerts', 'activity_logs', 'notifications')"
       );
-      return result.length == 8;
+      
+      final foreignKeys = await db.rawQuery('PRAGMA foreign_keys');
+      final fkEnabled = foreignKeys.isNotEmpty && foreignKeys.first['foreign_keys'] == 1;
+      
+      print('[DB] Tables found: ${result.length}/8');
+      print('[DB] Foreign keys enabled: $fkEnabled');
+      
+      return result.length == 8 && fkEnabled;
     } catch (e) {
+      print('[DB] Error checking database initialization: $e');
       return false;
     }
   }
