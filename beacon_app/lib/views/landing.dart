@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/notifications_popup.dart';
-import '../models/notification_item.dart';
+import '../database/models/notification_model.dart';
+import '../database/viewmodels/notification_viewmodel.dart';
 import '../theme/app_theme.dart';
 import 'network.dart';
 
@@ -13,66 +15,40 @@ class LandingPage extends StatefulWidget {
 }
 
 class _LandingPageState extends State<LandingPage> {
-  // Sample notifications - Replace with actual data from your backend
-  List<NotificationItem> notifications = [
-    NotificationItem(
-      id: '1',
-      title: 'Emergency Alert',
-      message: 'New emergency communication initiated in your area',
-      timestamp: DateTime.now().subtract(const Duration(minutes: 5)),
-      type: NotificationType.emergency,
-      isRead: false,
-    ),
-    NotificationItem(
-      id: '2',
-      title: 'New Device Connected',
-      message: '3 new devices joined the network',
-      timestamp: DateTime.now().subtract(const Duration(hours: 2)),
-      type: NotificationType.device,
-      isRead: false,
-    ),
-    NotificationItem(
-      id: '3',
-      title: 'System Update',
-      message: 'BEACON app has been updated to version 2.0',
-      timestamp: DateTime.now().subtract(const Duration(days: 1)),
-      type: NotificationType.info,
-      isRead: true,
-    ),
-  ];
-
-  int get unreadCount => notifications.where((n) => !n.isRead).length;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<NotificationViewModel>().loadNotifications();
+    });
+  }
 
   void _showNotifications() {
+    final viewModel = context.read<NotificationViewModel>();
     NotificationsPopup.show(
       context,
-      notifications: notifications,
+      notifications: viewModel.notifications,
       onClearAll: () {
-        setState(() {
-          notifications.clear();
-        });
+        viewModel.deleteAllNotifications();
         Navigator.pop(context);
       },
       onMarkAsRead: (id) {
-        setState(() {
-          final index = notifications.indexWhere((n) => n.id == id);
-          if (index != -1) {
-            notifications[index] = notifications[index].copyWith(isRead: true);
-          }
-        });
+        viewModel.markAsRead(id);
       },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.white,
-      body: SafeArea(
+    return Consumer<NotificationViewModel>(
+      builder: (context, notificationViewModel, child) {
+        return Scaffold(
+          backgroundColor: AppTheme.white,
+          body: SafeArea(
         child: Column(
           children: [
             // Top Bar
-            _buildTopBar(),
+            _buildTopBar(notificationViewModel),
 
             // Main Content - Fixed layout (no scrolling)
             Expanded(
@@ -124,7 +100,8 @@ class _LandingPageState extends State<LandingPage> {
                     const SizedBox(height: AppTheme.spaceSm),
 
                     // Notifications Section (limited to 2)
-                    if (notifications.isNotEmpty) _buildNotificationsList(),
+                    if (notificationViewModel.notifications.isNotEmpty) 
+                      _buildNotificationsList(notificationViewModel),
 
                     // Push remaining content to bottom
                     const Spacer(),
@@ -148,12 +125,14 @@ class _LandingPageState extends State<LandingPage> {
             ),
           ],
         ),
-      ),
-      bottomNavigationBar: const BottomNavBar(currentIndex: 0),
+          ),
+          bottomNavigationBar: const BottomNavBar(currentIndex: 0),
+        );
+      },
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _buildTopBar(NotificationViewModel notificationViewModel) {
     return Container(
       padding: const EdgeInsets.all(AppTheme.spaceLg),
       child: Row(
@@ -176,7 +155,7 @@ class _LandingPageState extends State<LandingPage> {
                     size: AppTheme.iconMd,
                   ),
                 ),
-                if (unreadCount > 0)
+                if (notificationViewModel.unreadCount > 0)
                   Positioned(
                     right: 0,
                     top: 0,
@@ -192,7 +171,7 @@ class _LandingPageState extends State<LandingPage> {
                       ),
                       child: Center(
                         child: Text(
-                          unreadCount > 9 ? '9+' : '$unreadCount',
+                          notificationViewModel.unreadCount > 9 ? '9+' : '${notificationViewModel.unreadCount}',
                           style: const TextStyle(
                             color: AppTheme.white,
                             fontSize: 10,
@@ -351,12 +330,12 @@ class _LandingPageState extends State<LandingPage> {
     );
   }
 
-  Widget _buildNotificationsList() {
+  Widget _buildNotificationsList(NotificationViewModel viewModel) {
     const maxVisibleNotifications = 2;
-    final visibleNotifications = notifications
+    final visibleNotifications = viewModel.notifications
         .take(maxVisibleNotifications)
         .toList();
-    final hasMore = notifications.length > maxVisibleNotifications;
+    final hasMore = viewModel.notifications.length > maxVisibleNotifications;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,7 +365,7 @@ class _LandingPageState extends State<LandingPage> {
               onPressed: _showNotifications,
               icon: const Icon(Icons.expand_more, color: AppTheme.primaryRed),
               label: Text(
-                'Show ${notifications.length - maxVisibleNotifications} More',
+                'Show ${viewModel.notifications.length - maxVisibleNotifications} More',
                 style: const TextStyle(
                   color: AppTheme.primaryRed,
                   fontWeight: FontWeight.w600,
@@ -398,12 +377,12 @@ class _LandingPageState extends State<LandingPage> {
     );
   }
 
-  Widget _buildNotificationCard(NotificationItem notification) {
+  Widget _buildNotificationCard(NotificationModel notification) {
     return Container(
       margin: const EdgeInsets.only(bottom: AppTheme.spaceMd),
       padding: const EdgeInsets.all(AppTheme.spaceMd),
       decoration: BoxDecoration(
-        color: notification.isRead
+        color: notification.isRead == 1
             ? AppTheme.white
             : AppTheme.primaryRed.withOpacity(0.05),
         borderRadius: BorderRadius.circular(AppTheme.radiusLg),
@@ -411,16 +390,9 @@ class _LandingPageState extends State<LandingPage> {
       ),
       child: InkWell(
         onTap: () {
-          setState(() {
-            final index = notifications.indexWhere(
-              (n) => n.id == notification.id,
-            );
-            if (index != -1) {
-              notifications[index] = notifications[index].copyWith(
-                isRead: true,
-              );
-            }
-          });
+          if (notification.isRead == 0) {
+            context.read<NotificationViewModel>().markAsRead(notification.id);
+          }
         },
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -430,14 +402,12 @@ class _LandingPageState extends State<LandingPage> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: _getNotificationColor(
-                  notification.type,
-                ).withOpacity(0.1),
+                color: notification.notificationType.color.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                _getNotificationIcon(notification.type),
-                color: _getNotificationColor(notification.type),
+                notification.notificationType.icon,
+                color: notification.notificationType.color,
                 size: 20,
               ),
             ),
@@ -461,7 +431,7 @@ class _LandingPageState extends State<LandingPage> {
                           ),
                         ),
                       ),
-                      if (!notification.isRead)
+                      if (notification.isRead == 0)
                         Container(
                           width: 8,
                           height: 8,
@@ -481,7 +451,7 @@ class _LandingPageState extends State<LandingPage> {
                   ),
                   const SizedBox(height: AppTheme.spaceXs),
                   Text(
-                    _formatTimestamp(notification.timestamp),
+                    _formatTimestamp(notification.dateTime),
                     style: const TextStyle(
                       fontSize: 11,
                       color: AppTheme.mediumGray,
@@ -494,32 +464,6 @@ class _LandingPageState extends State<LandingPage> {
         ),
       ),
     );
-  }
-
-  IconData _getNotificationIcon(NotificationType type) {
-    switch (type) {
-      case NotificationType.emergency:
-        return Icons.warning;
-      case NotificationType.alert:
-        return Icons.error_outline;
-      case NotificationType.info:
-        return Icons.info_outline;
-      case NotificationType.device:
-        return Icons.devices;
-    }
-  }
-
-  Color _getNotificationColor(NotificationType type) {
-    switch (type) {
-      case NotificationType.emergency:
-        return AppTheme.accentRed;
-      case NotificationType.alert:
-        return Colors.orange;
-      case NotificationType.info:
-        return Colors.blue;
-      case NotificationType.device:
-        return Colors.green;
-    }
   }
 
   String _formatTimestamp(DateTime timestamp) {
