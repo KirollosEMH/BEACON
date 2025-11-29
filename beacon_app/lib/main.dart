@@ -10,6 +10,7 @@ import 'database/viewmodels/resource_viewmodel.dart';
 import 'database/viewmodels/alert_viewmodel.dart';
 import 'database/viewmodels/activity_log_viewmodel.dart';
 import 'database/viewmodels/notification_viewmodel.dart';
+import 'database/viewmodels/network_viewmodel.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,8 +25,46 @@ void main() async {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+        AppDatabase.instance.close();
+        debugPrint('[App] Database closed - app inactive');
+        break;
+      case AppLifecycleState.resumed:
+        debugPrint('[App] Database will reopen on access');
+        break;
+      case AppLifecycleState.detached:
+        AppDatabase.instance.close();
+        break;
+      default:
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,12 +77,12 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AlertViewModel()),
         ChangeNotifierProvider(create: (_) => ActivityLogViewModel()),
         ChangeNotifierProvider(create: (_) => NotificationViewModel()),
+        ChangeNotifierProvider(create: (_) => NetworkViewModel()),
       ],
       child: MaterialApp(
         title: 'BEACON',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        // darkTheme: AppTheme.lightTheme,
         themeMode: ThemeMode.system,
         home: const SplashScreen(),
       ),
