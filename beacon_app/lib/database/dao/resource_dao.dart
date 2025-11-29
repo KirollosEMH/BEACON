@@ -36,6 +36,58 @@ class ResourceDao {
     return maps.map((map) => ResourceModel.fromMap(map)).toList();
   }
 
+  /// Get resources by isOffer flag
+  Future<List<ResourceModel>> getResourcesByOfferFlag(bool isOffer) async {
+    final db = await _database.database;
+    final maps = await db.query(
+      'resources',
+      where: 'isOffer = ?',
+      whereArgs: [isOffer ? 1 : 0],
+      orderBy: 'timestamp DESC',
+    );
+    print('[DB-DAO] Retrieved ${maps.length} ${isOffer ? "offers" : "requests"}');
+    return maps.map((map) => ResourceModel.fromMap(map)).toList();
+  }
+
+  /// Get user's requests (not offers)
+  Future<List<ResourceModel>> getUserRequests(int userId) async {
+    final db = await _database.database;
+    final maps = await db.query(
+      'resources',
+      where: 'userId = ? AND isOffer = ?',
+      whereArgs: [userId, 0],
+      orderBy: 'timestamp DESC',
+    );
+    print('[DB-DAO] Retrieved ${maps.length} requests for user: $userId');
+    return maps.map((map) => ResourceModel.fromMap(map)).toList();
+  }
+
+  /// Get user's offers
+  Future<List<ResourceModel>> getUserOffers(int userId) async {
+    final db = await _database.database;
+    final maps = await db.query(
+      'resources',
+      where: 'userId = ? AND isOffer = ?',
+      whereArgs: [userId, 1],
+      orderBy: 'timestamp DESC',
+    );
+    print('[DB-DAO] Retrieved ${maps.length} offers for user: $userId');
+    return maps.map((map) => ResourceModel.fromMap(map)).toList();
+  }
+
+  /// Get all user's requests and offers combined
+  Future<List<ResourceModel>> getUserAllResourceActivity(int userId) async {
+    final db = await _database.database;
+    final maps = await db.query(
+      'resources',
+      where: 'userId = ?',
+      whereArgs: [userId],
+      orderBy: 'timestamp DESC',
+    );
+    print('[DB-DAO] Retrieved ${maps.length} total resources for user: $userId');
+    return maps.map((map) => ResourceModel.fromMap(map)).toList();
+  }
+
   /// Get resources by type
   Future<List<ResourceModel>> getResourcesByType(String type) async {
     final db = await _database.database;
@@ -152,18 +204,33 @@ class ResourceDao {
     return count;
   }
 
-  /// Get requested resources
-  Future<List<ResourceModel>> getRequestedResources() async {
-    return await getResourcesByStatus('requested');
+  /// Get pending resources
+  Future<List<ResourceModel>> getPendingResources() async {
+    return await getResourcesByStatus('pending');
   }
 
-  /// Get offered resources
-  Future<List<ResourceModel>> getOfferedResources() async {
-    return await getResourcesByStatus('offered');
+  /// Get approved resources
+  Future<List<ResourceModel>> getApprovedResources() async {
+    return await getResourcesByStatus('approved');
   }
 
   /// Get fulfilled resources
   Future<List<ResourceModel>> getFulfilledResources() async {
     return await getResourcesByStatus('fulfilled');
+  }
+
+  /// Get rejected resources
+  Future<List<ResourceModel>> getRejectedResources() async {
+    return await getResourcesByStatus('rejected');
+  }
+
+  /// Get all requests (not offers)
+  Future<List<ResourceModel>> getAllRequests() async {
+    return await getResourcesByOfferFlag(false);
+  }
+
+  /// Get all offers
+  Future<List<ResourceModel>> getAllOffers() async {
+    return await getResourcesByOfferFlag(true);
   }
 }
