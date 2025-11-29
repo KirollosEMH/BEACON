@@ -90,8 +90,18 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
       await messageVM.sendTextMessage('test_device_001', 'test_device_002', 'Hello from device 1');
       await messageVM.sendBroadcast('test_device_001', 'Broadcast message to all');
 
-      await resourceVM.requestResource(type: 'Water', quantity: 10);
-      await resourceVM.offerResource(type: 'First Aid Kit', quantity: 2);
+      await resourceVM.requestResource(
+        userId: 1,
+        type: 'food',
+        itemName: 'Water',
+        quantity: '10 bottles',
+      );
+      await resourceVM.offerResource(
+        userId: 1,
+        type: 'medical',
+        itemName: 'First Aid Kit',
+        quantity: '2 kits',
+      );
 
       await alertVM.createCriticalAlert(
         alertType: 'earthquake',
