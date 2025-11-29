@@ -21,10 +21,11 @@ class AppDatabase {
     
     return await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onConfigure: _onConfigure,
+      password: 'BEACON_SECURE_2024_KEY',
     );
   }
 
@@ -200,6 +201,65 @@ class AppDatabase {
 
       print('[DB] Foreign key constraints added successfully');
     }
+
+    if (oldVersion < 5) {
+      print('[DB] Upgrading resources table with new fields (v4 -> v5)...');
+      
+      const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+      const textType = 'TEXT NOT NULL';
+      const integerType = 'INTEGER NOT NULL';
+      const textTypeNullable = 'TEXT';
+      const integerTypeNullable = 'INTEGER';
+
+      // Backup existing data
+      final resources = await db.query('resources');
+
+      // Drop old table
+      await db.execute('DROP TABLE IF EXISTS resources');
+
+      // Recreate table with new schema
+      await db.execute('''
+        CREATE TABLE resources (
+          id $idType,
+          userId $integerTypeNullable,
+          type $textType,
+          itemName $textType,
+          quantity $textTypeNullable,
+          description $textTypeNullable,
+          status $textType,
+          timestamp $textType,
+          updatedAt $textTypeNullable,
+          isOffer $integerType DEFAULT 0,
+          responderId $textTypeNullable,
+          notes $textTypeNullable,
+          FOREIGN KEY (userId) REFERENCES users (id) ON DELETE CASCADE
+        )
+      ''');
+
+      // Migrate old data with default values for new fields
+      for (var resource in resources) {
+        try {
+          await db.insert('resources', {
+            'id': resource['id'],
+            'userId': resource['userId'],
+            'type': resource['type'],
+            'itemName': resource['type'] ?? 'Unknown Item',
+            'quantity': resource['quantity']?.toString(),
+            'description': null,
+            'status': resource['status'],
+            'timestamp': resource['timestamp'],
+            'updatedAt': null,
+            'isOffer': 0,
+            'responderId': null,
+            'notes': null,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        } catch (e) {
+          print('[DB] Skipped resource ${resource['id']} - migration error: $e');
+        }
+      }
+
+      print('[DB] Resources table upgraded successfully');
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -256,11 +316,17 @@ class AppDatabase {
     await db.execute('''
       CREATE TABLE resources (
         id $idType,
-        userId $integerType,
+        userId $integerTypeNullable,
         type $textType,
-        quantity $integerType,
+        itemName $textType,
+        quantity $textTypeNullable,
+        description $textTypeNullable,
         status $textType,
         timestamp $textType,
+        updatedAt $textTypeNullable,
+        isOffer $integerType DEFAULT 0,
+        responderId $textTypeNullable,
+        notes $textTypeNullable,
         FOREIGN KEY (userId) REFERENCES users (id) ON DELETE CASCADE
       )
     ''');
