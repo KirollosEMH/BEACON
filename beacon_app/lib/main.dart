@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'views/splash.dart';
+import 'views/room_list_view.dart'; // For GroupChatView
 import 'theme/app_theme.dart';
 import 'database/app_database.dart';
 import 'database/viewmodels/user_viewmodel.dart';
@@ -10,6 +11,7 @@ import 'database/viewmodels/resource_viewmodel.dart';
 import 'database/viewmodels/alert_viewmodel.dart';
 import 'database/viewmodels/activity_log_viewmodel.dart';
 import 'database/viewmodels/notification_viewmodel.dart';
+import 'database/viewmodels/group_chat_viewmodel.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,11 +23,17 @@ void main() async {
     debugPrint('Database initialized successfully');
   }
   
-  runApp(const MyApp());
+  // Initialize GroupChatViewModel to restore any active room state
+  final groupChatVM = GroupChatViewModel();
+  await groupChatVM.initialize();
+  
+  runApp(MyApp(groupChatViewModel: groupChatVM));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final GroupChatViewModel groupChatViewModel;
+  
+  const MyApp({super.key, required this.groupChatViewModel});
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +46,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AlertViewModel()),
         ChangeNotifierProvider(create: (_) => ActivityLogViewModel()),
         ChangeNotifierProvider(create: (_) => NotificationViewModel()),
+        ChangeNotifierProvider.value(value: groupChatViewModel),
       ],
       child: MaterialApp(
         title: 'BEACON',
@@ -46,6 +55,9 @@ class MyApp extends StatelessWidget {
         // darkTheme: AppTheme.lightTheme,
         themeMode: ThemeMode.system,
         home: const SplashScreen(),
+        routes: {
+          '/chat': (context) => const GroupChatView(),
+        },
       ),
     );
   }

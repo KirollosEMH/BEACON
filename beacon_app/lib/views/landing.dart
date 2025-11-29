@@ -4,8 +4,12 @@ import '../widgets/bottom_nav_bar.dart';
 import '../widgets/notifications_popup.dart';
 import '../database/models/notification_model.dart';
 import '../database/viewmodels/notification_viewmodel.dart';
+import '../database/viewmodels/group_chat_viewmodel.dart';
+import '../models/chat_room.dart';
 import '../theme/app_theme.dart';
-import 'network.dart';
+import 'room_create_view.dart';
+import 'room_discover_view.dart';
+import 'room_list_view.dart';
 
 class LandingPage extends StatefulWidget {
   const LandingPage({super.key});
@@ -15,11 +19,44 @@ class LandingPage extends StatefulWidget {
 }
 
 class _LandingPageState extends State<LandingPage> {
+  bool _hasShownRoomRestoredMessage = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<NotificationViewModel>().loadNotifications();
+      
+      // Check if there's an active room restored from database
+      final vm = context.read<GroupChatViewModel>();
+      if (!_hasShownRoomRestoredMessage && vm.currentRoom != null && vm.currentRoom!.status == RoomStatus.active) {
+        _hasShownRoomRestoredMessage = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.info_outline, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Active room "${vm.currentRoom!.name}" restored'),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.blue,
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: 'VIEW',
+              textColor: Colors.white,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const RoomCreateView()),
+                );
+              },
+            ),
+          ),
+        );
+      }
     });
   }
 
@@ -65,35 +102,114 @@ class _LandingPageState extends State<LandingPage> {
 
                     const SizedBox(height: AppTheme.spaceSm),
 
-                    // Join Card
-                    _buildActionCard(
-                      title: 'Join',
-                      subtitle: 'join an existing emergency\ncommunication',
-                      icon: Icons.group_add,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const NetworkScreen(),
-                          ),
-                        );
+                    // Join Card - Changes based on room state
+                    Consumer<GroupChatViewModel>(
+                      builder: (context, vm, _) {
+                        final hasActiveRoom = vm.currentRoom != null && vm.currentRoom!.status == RoomStatus.active;
+                        final isHosting = hasActiveRoom && vm.currentRoom!.isHost;
+                        final isParticipant = hasActiveRoom && !vm.currentRoom!.isHost;
+                        
+                        if (isHosting) {
+                          // Host cannot join - show disabled state
+                          return Opacity(
+                            opacity: 0.5,
+                            child: _buildActionCard(
+                              title: 'Join',
+                              subtitle: 'Hosting Room\n(Cannot Join)',
+                              icon: Icons.block,
+                              onTap: () {},
+                            ),
+                          );
+                        } else if (isParticipant) {
+                          // Participant - show connected room
+                          return _buildActionCard(
+                            title: 'Connected Room',
+                            subtitle: 'In: ${vm.currentRoom!.name}',
+                            icon: Icons.check_circle,
+                            color: Colors.green,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const GroupChatView(),
+                                ),
+                              );
+                            },
+                          );
+                        } else {
+                          // No room - show normal join
+                          return _buildActionCard(
+                            title: 'Join',
+                            subtitle: 'join an existing emergency\ncommunication',
+                            icon: Icons.group_add,
+                            onTap: () async {
+                              await vm.discoverRooms();
+                              if (mounted) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const RoomDiscoverView(searchRange: 150.0),
+                                  ),
+                                );
+                              }
+                            },
+                          );
+                        }
                       },
                     ),
 
                     const SizedBox(height: AppTheme.spaceMd),
 
-                    // Initiate Card
-                    _buildActionCard(
-                      title: 'Initiate',
-                      subtitle: 'Start a new\ncommunication',
-                      icon: Icons.add,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const NetworkScreen(),
-                          ),
-                        );
+                    // Initiate Card - Changes based on room state
+                    Consumer<GroupChatViewModel>(
+                      builder: (context, vm, _) {
+                        final hasActiveRoom = vm.currentRoom != null && vm.currentRoom!.status == RoomStatus.active;
+                        final isHosting = hasActiveRoom && vm.currentRoom!.isHost;
+                        final isParticipant = hasActiveRoom && !vm.currentRoom!.isHost;
+                        
+                        if (isParticipant) {
+                          // Participant cannot initiate - show disabled state
+                          return Opacity(
+                            opacity: 0.5,
+                            child: _buildActionCard(
+                              title: 'Initiate',
+                              subtitle: 'Connected as Participant\n(Cannot Initiate)',
+                              icon: Icons.block,
+                              onTap: () {},
+                            ),
+                          );
+                        } else if (isHosting) {
+                          // Host - show hosting area
+                          return _buildActionCard(
+                            title: 'Hosting Area',
+                            subtitle: 'Room: ${vm.currentRoom!.name}',
+                            icon: Icons.wifi_tethering,
+                            color: Colors.orange,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const GroupChatView(),
+                                ),
+                              );
+                            },
+                          );
+                        } else {
+                          // No room - show normal initiate
+                          return _buildActionCard(
+                            title: 'Initiate',
+                            subtitle: 'Start a new\\ncommunication',
+                            icon: Icons.add,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const RoomCreateView(),
+                                ),
+                              );
+                            },
+                          );
+                        }
                       },
                     ),
 
@@ -244,6 +360,7 @@ class _LandingPageState extends State<LandingPage> {
     required String subtitle,
     required IconData icon,
     required VoidCallback onTap,
+    Color? color,
   }) {
     return InkWell(
       onTap: onTap,
@@ -276,7 +393,7 @@ class _LandingPageState extends State<LandingPage> {
                   width: 56,
                   height: 56,
                   decoration: AppTheme.circularIconDecoration(
-                    AppTheme.primaryRed,
+                    color ?? AppTheme.primaryRed,
                   ),
                   child: Icon(
                     icon,
