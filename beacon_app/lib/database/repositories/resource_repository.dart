@@ -21,19 +21,49 @@ class ResourceRepository {
     return await _resourceDao.getResourcesByStatus(status);
   }
 
-  /// Get requested resources
-  Future<List<ResourceModel>> getRequestedResources() async {
-    return await _resourceDao.getRequestedResources();
+  /// Get pending resources
+  Future<List<ResourceModel>> getPendingResources() async {
+    return await _resourceDao.getPendingResources();
   }
 
-  /// Get offered resources
-  Future<List<ResourceModel>> getOfferedResources() async {
-    return await _resourceDao.getOfferedResources();
+  /// Get approved resources
+  Future<List<ResourceModel>> getApprovedResources() async {
+    return await _resourceDao.getApprovedResources();
   }
 
   /// Get fulfilled resources
   Future<List<ResourceModel>> getFulfilledResources() async {
     return await _resourceDao.getFulfilledResources();
+  }
+
+  /// Get rejected resources
+  Future<List<ResourceModel>> getRejectedResources() async {
+    return await _resourceDao.getRejectedResources();
+  }
+
+  /// Get all requests (not offers)
+  Future<List<ResourceModel>> getAllRequests() async {
+    return await _resourceDao.getAllRequests();
+  }
+
+  /// Get all offers
+  Future<List<ResourceModel>> getAllOffers() async {
+    return await _resourceDao.getAllOffers();
+  }
+
+  /// Get user's requests (not offers)
+  Future<List<ResourceModel>> getUserRequests(int userId) async {
+    return await _resourceDao.getUserRequests(userId);
+  }
+
+  /// Get user's offers
+  Future<List<ResourceModel>> getUserOffers(int userId) async {
+    return await _resourceDao.getUserOffers(userId);
+  }
+
+  /// Get all user's resource activity (requests and offers)
+  Future<List<ResourceModel>> getUserAllActivity(int userId) async {
+    return await _resourceDao.getUserAllResourceActivity(userId);
   }
 
   /// Get resources by type
@@ -86,23 +116,23 @@ class ResourceRepository {
     await _resourceDao.deleteAllResources();
   }
 
-  /// Get available resources (requested or offered)
+  /// Get available resources (both requests and offers)
   Future<List<ResourceModel>> getAvailableResources() async {
-    final requested = await getRequestedResources();
-    final offered = await getOfferedResources();
-    return [...requested, ...offered];
+    return await getAllResources();
   }
 
   /// Get count of resources by status
   Future<Map<String, int>> getResourceCountsByStatus() async {
-    final requested = await getRequestedResources();
-    final offered = await getOfferedResources();
+    final pending = await getPendingResources();
+    final approved = await getApprovedResources();
     final fulfilled = await getFulfilledResources();
+    final rejected = await getRejectedResources();
     
     return {
-      'requested': requested.length,
-      'offered': offered.length,
+      'pending': pending.length,
+      'approved': approved.length,
       'fulfilled': fulfilled.length,
+      'rejected': rejected.length,
     };
   }
 }
