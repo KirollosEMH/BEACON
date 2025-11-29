@@ -1,8 +1,7 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/bottom_nav_bar.dart';
-import '../models/resource_request.dart';
-import '../services/requests_state_manager.dart';
+import '../database/viewmodels/resource_viewmodel.dart';
+import '../database/models/resource_model.dart';
 
 enum ResourceCategory { medical, shelter, food }
 
@@ -14,173 +13,42 @@ class ResourcesScreen extends StatefulWidget {
 }
 
 class _ResourcesScreenState extends State<ResourcesScreen> {
-  ResourceCategory? selected = ResourceCategory.medical; // default open
+  ResourceCategory? selected = ResourceCategory.medical;
   bool _showMyRequests = false;
-  Timer? _refreshTimer;
-  DateTime? _lastUpdate;
-  final _stateManager = RequestsStateManager();
-  StreamSubscription<List<ResourceRequest>>? _requestsSubscription;
-
-  // Demo data (replace with your real models)
-  final _medical = const [
-    ['First Aid Kit', 'Available', '2 km'],
-    ['Insulin (10U)', 'Low', '4 km'],
-    ['Bandages', 'Available', '1.3 km'],
-  ];
-  final _shelter = const [
-    ['Gym Hall A', '20 beds', 'Open'],
-    ['Community Center', '12 beds', 'Full'],
-    ['School Yard', '35 tents', 'Open'],
-  ];
-  final _food = const [
-    ['Bottled Water', '40 packs', '1.5 km'],
-    ['Canned Food', '24 boxes', '3.0 km'],
-    ['Baby Formula', '8 cans', 'Low'],
-  ];
-
-  // User's requests/offers (Demo data - replace with actual data from backend)
-  List<ResourceRequest> _userRequests = [
-    ResourceRequest(
-      id: '1',
-      userId: 'user123',
-      type: ResourceType.food,
-      itemName: 'Bottled Water',
-      quantity: '10 bottles',
-      status: RequestStatus.approved,
-      requestedAt: DateTime.now().subtract(const Duration(hours: 2)),
-      updatedAt: DateTime.now().subtract(const Duration(hours: 1)),
-      isOffer: false,
-    ),
-    ResourceRequest(
-      id: '2',
-      userId: 'user123',
-      type: ResourceType.shelter,
-      itemName: 'Community Center Shelter',
-      quantity: '15 beds',
-      description: 'Heated space with basic amenities',
-      status: RequestStatus.pending,
-      requestedAt: DateTime.now().subtract(const Duration(hours: 5)),
-      isOffer: true, // Offering shelter space
-    ),
-    ResourceRequest(
-      id: '3',
-      userId: 'user123',
-      type: ResourceType.medical,
-      itemName: 'First Aid Kit',
-      quantity: '1',
-      status: RequestStatus.fulfilled,
-      requestedAt: DateTime.now().subtract(const Duration(days: 1)),
-      updatedAt: DateTime.now().subtract(const Duration(hours: 12)),
-      isOffer: true,
-    ),
-    ResourceRequest(
-      id: '4',
-      userId: 'user123',
-      type: ResourceType.food,
-      itemName: 'Canned Food',
-      quantity: '5 cans',
-      status: RequestStatus.rejected,
-      requestedAt: DateTime.now().subtract(const Duration(days: 2)),
-      updatedAt: DateTime.now().subtract(const Duration(days: 1)),
-      isOffer: false,
-      notes: 'Currently out of stock',
-    ),
-  ];
+  final _viewModel = ResourceViewModel();
+  
+  // For demo purposes - in production, get from auth/session
+  final int _currentUserId = 1;
 
   @override
   void initState() {
     super.initState();
-    _lastUpdate = DateTime.now();
+    _loadResources();
     
-    // Initialize state manager with demo data
-    _stateManager.initializeRequests(_userRequests);
-    
-    // Listen to request updates from state manager
-    _requestsSubscription = _stateManager.requestsStream.listen((requests) {
+    // Listen to viewmodel changes
+    _viewModel.addListener(() {
       if (mounted) {
-        setState(() {
-          _userRequests = requests;
-          _lastUpdate = DateTime.now();
-        });
+        setState(() {});
       }
     });
-    
-    // Start auto-refresh timer (every 5 seconds)
-    _startAutoRefresh();
   }
 
   @override
   void dispose() {
-    _refreshTimer?.cancel();
-    _requestsSubscription?.cancel();
+    _viewModel.dispose();
     super.dispose();
   }
 
-  void _startAutoRefresh() {
-    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      _fetchNewRequests();
-    });
+  Future<void> _loadResources() async {
+    await _viewModel.loadUserResources(_currentUserId);
   }
 
-  // Simulates fetching new requests from backend
-  void _fetchNewRequests() async {
-    // TODO: Replace with actual API call
-    // Example: final newRequests = await api.fetchUserRequests();
-    
-    // Simulate random new request (demo purpose)
-    if (DateTime.now().second % 15 == 0) {
-      final newRequest = ResourceRequest(
-        id: 'new_${DateTime.now().millisecondsSinceEpoch}',
-        userId: 'user123',
-        type: [ResourceType.medical, ResourceType.food, ResourceType.shelter][
-            DateTime.now().second % 3],
-        itemName: ['Emergency Supplies', 'Water Bottles', 'Medical Kit', 'Shelter Beds'][
-            DateTime.now().second % 4],
-        quantity: '${DateTime.now().second % 10 + 1}',
-        status: RequestStatus.pending,
-        requestedAt: DateTime.now(),
-        isOffer: DateTime.now().second % 2 == 0,
-      );
-      
-      // Add through state manager so all listeners are notified
-      _stateManager.addRequest(newRequest);
-      
-      setState(() {
-        _lastUpdate = DateTime.now();
-      });
-      
-      // Show snackbar notification
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(Icons.new_releases, color: Colors.white, size: 20),
-                SizedBox(width: 8),
-                Text('New request update received!'),
-              ],
-            ),
-            backgroundColor: const Color(0xFF3CCB7F),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    }
-  }
-
-  // Manual refresh triggered by user
   Future<void> _manualRefresh() async {
-    // TODO: Replace with actual API call
-    await Future.delayed(const Duration(seconds: 1));
-    setState(() {
-      _lastUpdate = DateTime.now();
-    });
-    
+    await _loadResources();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Requests updated'),
+          content: Text('Resources refreshed'),
           duration: Duration(seconds: 1),
         ),
       );
@@ -203,63 +71,49 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
-
       body: SafeArea(
         child: Center(
-          // Constrain width on web so it looks like the mobile mock
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 430),
             child: RefreshIndicator(
               onRefresh: _manualRefresh,
               color: const Color(0xFF3CCB7F),
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Toggle between resources and my requests
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _TabButton(
-                            label: 'Available Resources',
-                            selected: !_showMyRequests,
-                            onTap: () => setState(() => _showMyRequests = false),
+              child: _viewModel.isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Toggle between resources and my requests
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _TabButton(
+                                  label: 'Available Resources',
+                                  selected: !_showMyRequests,
+                                  onTap: () => setState(() => _showMyRequests = false),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _TabButton(
+                                  label: 'Offered Resources',
+                                  selected: _showMyRequests,
+                                  onTap: () => setState(() => _showMyRequests = true),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _TabButton(
-                            label: 'My Requests',
-                            selected: _showMyRequests,
-                            onTap: () => setState(() => _showMyRequests = true),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
+                          const SizedBox(height: 12),
 
-                    // Last update indicator
-                    if (_showMyRequests && _lastUpdate != null)
-                      Center(
-                        child: Text(
-                          'Auto-updating every 5s • Last: ${_formatUpdateTime(_lastUpdate!)}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.black45,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
+                          // Show either resources or user requests
+                          if (!_showMyRequests) ..._buildResourcesView(theme),
+                          if (_showMyRequests) ..._buildMyRequestsView(),
+                        ],
                       ),
-                    const SizedBox(height: 12),
-
-                    // Show either resources or user requests
-                    if (!_showMyRequests) ..._buildResourcesView(theme),
-                    if (_showMyRequests) ..._buildMyRequestsView(),
-                  ],
-                ),
-              ),
+                    ),
             ),
           ),
         ),
@@ -268,7 +122,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     );
   }
 
-  // Build resources view
+  // Build resources view (available resources - will be from P2P in future)
   List<Widget> _buildResourcesView(ThemeData theme) {
     return [
       // Category buttons
@@ -279,8 +133,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               icon: Icons.monitor_heart,
               label: 'Medical',
               selected: selected == ResourceCategory.medical,
-              onTap: () =>
-                  setState(() => selected = ResourceCategory.medical),
+              onTap: () => setState(() => selected = ResourceCategory.medical),
             ),
           ),
           const SizedBox(width: 18),
@@ -289,8 +142,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               icon: Icons.house_rounded,
               label: 'Shelter',
               selected: selected == ResourceCategory.shelter,
-              onTap: () =>
-                  setState(() => selected = ResourceCategory.shelter),
+              onTap: () => setState(() => selected = ResourceCategory.shelter),
             ),
           ),
           const SizedBox(width: 18),
@@ -299,29 +151,44 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               icon: Icons.restaurant,
               label: 'Food',
               selected: selected == ResourceCategory.food,
-              onTap: () =>
-                  setState(() => selected = ResourceCategory.food),
+              onTap: () => setState(() => selected = ResourceCategory.food),
             ),
           ),
         ],
       ),
       const SizedBox(height: 18),
 
-      // Table for selected category
-      if (selected != null) _buildTable(theme),
+      // Info message about P2P
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.blue.shade50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.blue.shade200),
+        ),
+        child: Row(
+          children: const [
+            Icon(Icons.info_outline, size: 20, color: Colors.blue),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Available resources will be fetched from P2P network (in development)',
+                style: TextStyle(fontSize: 13, color: Colors.blue),
+              ),
+            ),
+          ],
+        ),
+      ),
       const SizedBox(height: 18),
 
       // Request/Offer buttons for selected category
       if (selected != null)
-        // Shelter: Only offer (people offer shelter, others request it)
-        // Medical/Food: Both request and offer
         selected == ResourceCategory.shelter
             ? SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: () => _showOfferDialog(
                     _categoryToResourceType(selected!),
-                    null,
                   ),
                   icon: const Icon(Icons.volunteer_activism),
                   label: const Text('Offer Shelter Space'),
@@ -341,7 +208,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                     child: ElevatedButton.icon(
                       onPressed: () => _showRequestDialog(
                         _categoryToResourceType(selected!),
-                        null,
                       ),
                       icon: const Icon(Icons.add_circle_outline),
                       label: const Text('Request Resource'),
@@ -360,7 +226,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                     child: ElevatedButton.icon(
                       onPressed: () => _showOfferDialog(
                         _categoryToResourceType(selected!),
-                        null,
                       ),
                       icon: const Icon(Icons.volunteer_activism),
                       label: const Text('Offer Resource'),
@@ -376,31 +241,33 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                   ),
                 ],
               ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 18)
 
       // Info hint
-      Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            Icon(Icons.info_outline, size: 16, color: Colors.black38),
-            SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                'Requests are approved by resource providers or coordinators',
-                style: TextStyle(fontSize: 12, color: Colors.black38),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-      ),
+      // Center(
+      //   child: Row(
+      //     mainAxisSize: MainAxisSize.min,
+      //     children: const [
+      //       Icon(Icons.info_outline, size: 16, color: Colors.black38),
+      //       SizedBox(width: 6),
+      //       Flexible(
+      //         child: Text(
+      //           'Requests are approved by resource providers or coordinators',
+      //           style: TextStyle(fontSize: 12, color: Colors.black38),
+      //           textAlign: TextAlign.center,
+      //         ),
+      //       ),
+      //     ],
+      //   ),
+      // ),
     ];
   }
 
   // Build my requests view
   List<Widget> _buildMyRequestsView() {
-    if (_userRequests.isEmpty) {
+    final userRequests = _viewModel.resources;
+
+    if (userRequests.isEmpty) {
       return [
         const SizedBox(height: 60),
         Center(
@@ -438,7 +305,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
             const Icon(Icons.list_alt, size: 16, color: Color(0xFF2E7D32)),
             const SizedBox(width: 6),
             Text(
-              '${_userRequests.length} ${_userRequests.length == 1 ? 'request' : 'requests'}',
+              '${userRequests.length} ${userRequests.length == 1 ? 'request' : 'requests'}',
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -449,234 +316,28 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      ..._userRequests.asMap().entries.map((entry) {
-        final index = entry.key;
-        final request = entry.value;
-        final isNew = index == 0 && DateTime.now().difference(request.requestedAt).inSeconds < 10;
-        
+      ...userRequests.map((request) {
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Stack(
-            children: [
-              _RequestCard(request: request),
-              if (isNew)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF3CCB7F),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.fiber_new, size: 14, color: Colors.white),
-                        SizedBox(width: 4),
-                        Text(
-                          'NEW',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          child: _RequestCard(request: request),
         );
       }),
-      const SizedBox(height: 8),
-      Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            Icon(Icons.notifications_active, size: 16, color: Colors.black38),
-            SizedBox(width: 6),
-            Text(
-              'You\'ll receive notifications for status updates',
-              style: TextStyle(fontSize: 12, color: Colors.black38),
-            ),
-          ],
-        ),
-      ),
     ];
   }
 
-  ResourceType _categoryToResourceType(ResourceCategory category) {
+  String _categoryToResourceType(ResourceCategory category) {
     switch (category) {
       case ResourceCategory.medical:
-        return ResourceType.medical;
+        return 'medical';
       case ResourceCategory.shelter:
-        return ResourceType.shelter;
+        return 'shelter';
       case ResourceCategory.food:
-        return ResourceType.food;
+        return 'food';
     }
   }
 
-  // Get available items for the selected category
-  List<String> _getAvailableItems(ResourceType type) {
-    switch (type) {
-      case ResourceType.medical:
-        return _medical.map((row) => row[0]).toList();
-      case ResourceType.shelter:
-        return _shelter.map((row) => row[0]).toList();
-      case ResourceType.food:
-        return _food.map((row) => row[0]).toList();
-    }
-  }
-
-  void _showRequestDialog(ResourceType type, String? prefilledItem) {
-    final quantityController = TextEditingController();
-    final descriptionController = TextEditingController();
-    String? selectedItem = prefilledItem;
-    final availableItems = _getAvailableItems(type);
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Row(
-            children: [
-              Icon(type.icon, color: const Color(0xFF34C759)),
-              const SizedBox(width: 8),
-              Text('Request ${type.displayName}'),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  value: selectedItem,
-                  decoration: const InputDecoration(
-                    labelText: 'Item Name *',
-                    border: OutlineInputBorder(),
-                    hintText: 'Select an item',
-                  ),
-                  items: availableItems.map((item) {
-                    return DropdownMenuItem(
-                      value: item,
-                      child: Text(item),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    setDialogState(() {
-                      selectedItem = value;
-                    });
-                  },
-                  validator: (value) => value == null ? 'Please select an item' : null,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: quantityController,
-                  decoration: const InputDecoration(
-                    labelText: 'Quantity *',
-                    border: OutlineInputBorder(),
-                    hintText: 'e.g., 5, 10 bottles, 2 kits',
-                  ),
-                  keyboardType: TextInputType.text,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: descriptionController,
-                  decoration: const InputDecoration(
-                    labelText: 'Additional Details (Optional)',
-                    border: OutlineInputBorder(),
-                    hintText: 'Urgency, special needs, etc.',
-                  ),
-                  maxLines: 3,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  '* Required fields',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                // Validate required fields
-                if (selectedItem == null || selectedItem!.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please select an item'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                  return;
-                }
-                if (quantityController.text.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter quantity'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                  return;
-                }
-
-                // Create new request
-                final newRequest = ResourceRequest(
-                  id: 'req_${DateTime.now().millisecondsSinceEpoch}',
-                  userId: 'user123',
-                  type: type,
-                  itemName: selectedItem!,
-                  quantity: quantityController.text,
-                  description: descriptionController.text.isNotEmpty 
-                      ? descriptionController.text 
-                      : null,
-                  status: RequestStatus.pending,
-                  requestedAt: DateTime.now(),
-                  isOffer: false,
-                );
-                
-                // Add to state manager (this will update all listeners including My Requests tab)
-                _stateManager.addRequest(newRequest);
-                
-                // TODO: Also submit to backend
-                // await api.submitRequest(newRequest);
-                
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Request submitted for $selectedItem. '
-                      'Providers will review and you\'ll be notified of their decision.',
-                    ),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-                Navigator.pop(context);
-                
-                // Auto-switch to My Requests tab to show the new request
-                setState(() {
-                  _showMyRequests = true;
-                });
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF34C759),
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Submit Request'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showOfferDialog(ResourceType type, String? prefilledItem) {
-    final itemController = TextEditingController(text: prefilledItem);
+  void _showRequestDialog(String type) {
+    final itemController = TextEditingController();
     final quantityController = TextEditingController();
     final descriptionController = TextEditingController();
 
@@ -685,9 +346,9 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       builder: (context) => AlertDialog(
         title: Row(
           children: [
-            Icon(type.icon, color: const Color(0xFFFF884A)),
+            Icon(_getIconForType(type), color: const Color(0xFF34C759)),
             const SizedBox(width: 8),
-            Text('Offer ${type.displayName}'),
+            Text('Request ${_capitalize(type)}'),
           ],
         ),
         content: SingleChildScrollView(
@@ -697,17 +358,20 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               TextField(
                 controller: itemController,
                 decoration: const InputDecoration(
-                  labelText: 'Item Name',
+                  labelText: 'Item Name *',
                   border: OutlineInputBorder(),
+                  hintText: 'e.g., First Aid Kit, Water',
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: quantityController,
                 decoration: const InputDecoration(
-                  labelText: 'Quantity Available',
+                  labelText: 'Quantity *',
                   border: OutlineInputBorder(),
+                  hintText: 'e.g., 5, 10 bottles, 2 kits',
                 ),
+                keyboardType: TextInputType.text,
               ),
               const SizedBox(height: 12),
               TextField(
@@ -715,8 +379,14 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Additional Details (Optional)',
                   border: OutlineInputBorder(),
+                  hintText: 'Urgency, special needs, etc.',
                 ),
                 maxLines: 3,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '* Required fields',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
             ],
           ),
@@ -727,43 +397,148 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              if (itemController.text.isNotEmpty) {
-                // Create new offer
-                final newOffer = ResourceRequest(
-                  id: 'offer_${DateTime.now().millisecondsSinceEpoch}',
-                  userId: 'user123',
-                  type: type,
-                  itemName: itemController.text,
-                  quantity: quantityController.text.isNotEmpty 
-                      ? quantityController.text 
-                      : null,
-                  description: descriptionController.text.isNotEmpty 
-                      ? descriptionController.text 
-                      : null,
-                  status: RequestStatus.pending,
-                  requestedAt: DateTime.now(),
-                  isOffer: true,
+            onPressed: () async {
+              if (itemController.text.isEmpty || quantityController.text.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please fill in all required fields'),
+                    backgroundColor: Colors.red,
+                  ),
                 );
-                
-                // Add to state manager (this will update all listeners including My Requests tab)
-                _stateManager.addRequest(newOffer);
-                
-                // TODO: Also submit to backend
-                // await api.submitOffer(newOffer);
-                
+                return;
+              }
+
+              final id = await _viewModel.requestResource(
+                userId: _currentUserId,
+                type: type,
+                itemName: itemController.text,
+                quantity: quantityController.text,
+                description: descriptionController.text.isNotEmpty 
+                    ? descriptionController.text 
+                    : null,
+              );
+
+              if (id != null && mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      'Offer submitted for ${itemController.text}. '
-                      'You\'ll receive requests and can approve/reject them.',
+                      'Request submitted for ${itemController.text}',
+                    ),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+                Navigator.pop(context);
+                
+                // Auto-switch to My Requests tab
+                setState(() {
+                  _showMyRequests = true;
+                });
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF34C759),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Submit Request'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showOfferDialog(String type) {
+    final itemController = TextEditingController();
+    final quantityController = TextEditingController();
+    final descriptionController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(_getIconForType(type), color: const Color(0xFFFF884A)),
+            const SizedBox(width: 8),
+            Text('Offer ${_capitalize(type)}'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: itemController,
+                decoration: const InputDecoration(
+                  labelText: 'Item Name *',
+                  border: OutlineInputBorder(),
+                  hintText: 'e.g., Bandages, Shelter Beds',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: quantityController,
+                decoration: const InputDecoration(
+                  labelText: 'Quantity Available *',
+                  border: OutlineInputBorder(),
+                  hintText: 'e.g., 10, 5 boxes',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descriptionController,
+                decoration: const InputDecoration(
+                  labelText: 'Additional Details (Optional)',
+                  border: OutlineInputBorder(),
+                  hintText: 'Location, conditions, etc.',
+                ),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '* Required fields',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (itemController.text.isEmpty || quantityController.text.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please fill in all required fields'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
+
+              final id = await _viewModel.offerResource(
+                userId: _currentUserId,
+                type: type,
+                itemName: itemController.text,
+                quantity: quantityController.text,
+                description: descriptionController.text.isNotEmpty 
+                    ? descriptionController.text 
+                    : null,
+              );
+
+              if (id != null && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Offer submitted for ${itemController.text}',
                     ),
                     backgroundColor: const Color(0xFFFF884A),
                   ),
                 );
                 Navigator.pop(context);
                 
-                // Auto-switch to My Requests tab to show the new offer
+                // Auto-switch to My Requests tab
                 setState(() {
                   _showMyRequests = true;
                 });
@@ -780,60 +555,22 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     );
   }
 
-  // Format update time as relative time
-  String _formatUpdateTime(DateTime time) {
-    final now = DateTime.now();
-    final diff = now.difference(time);
-
-    if (diff.inSeconds < 60) {
-      return '${diff.inSeconds}s ago';
-    } else if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}m ago';
-    } else {
-      return '${diff.inHours}h ago';
+  IconData _getIconForType(String type) {
+    switch (type) {
+      case 'medical':
+        return Icons.medical_services;
+      case 'shelter':
+        return Icons.house_rounded;
+      case 'food':
+        return Icons.restaurant;
+      default:
+        return Icons.help;
     }
   }
 
-  // Build table for selected category
-  Widget _buildTable(ThemeData theme) {
-    late final List<List<String>> rows;
-    late final List<String> headers;
-
-    switch (selected) {
-      case ResourceCategory.medical:
-        rows = _medical;
-        headers = const ['Item', 'Status', 'Distance'];
-        break;
-      case ResourceCategory.shelter:
-        rows = _shelter;
-        headers = const ['Location', 'Capacity', 'State'];
-        break;
-      case ResourceCategory.food:
-        rows = _food;
-        headers = const ['Item', 'Qty', 'Distance'];
-        break;
-      default:
-        rows = const [];
-        headers = const [];
-    }
-
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: DataTable(
-          headingTextStyle: const TextStyle(fontWeight: FontWeight.w700),
-          columns: [for (final h in headers) DataColumn(label: Text(h))],
-          rows: [
-            for (final r in rows) DataRow(cells: [for (final c in r) DataCell(Text(c))]),
-          ],
-          columnSpacing: 24,
-          dividerThickness: .6,
-        ),
-      ),
-    );
+  String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1);
   }
 }
 
@@ -928,7 +665,7 @@ class _TabButton extends StatelessWidget {
 }
 
 class _RequestCard extends StatelessWidget {
-  final ResourceRequest request;
+  final ResourceModel request;
 
   const _RequestCard({required this.request});
 
@@ -940,7 +677,7 @@ class _RequestCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: request.status.color.withOpacity(0.3),
+          color: _getStatusColor(request.status).withOpacity(0.3),
           width: 1.5,
         ),
       ),
@@ -954,14 +691,10 @@ class _RequestCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: request.type.icon == Icons.medical_services
-                        ? const Color(0xFFF1F4FF)
-                        : request.type.icon == Icons.house_rounded
-                            ? const Color(0xFFFFF4E6)
-                            : const Color(0xFFE8F5E9),
+                    color: _getTypeBackgroundColor(request.type),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(request.type.icon, size: 20),
+                  child: Icon(_getTypeIcon(request.type), size: 20),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -989,20 +722,22 @@ class _RequestCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: request.status.color.withOpacity(0.15),
+                    color: _getStatusColor(request.status).withOpacity(0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(request.status.icon, size: 16, color: request.status.color),
+                      Icon(_getStatusIcon(request.status), 
+                           size: 16, 
+                           color: _getStatusColor(request.status)),
                       const SizedBox(width: 4),
                       Text(
-                        request.status.displayName,
+                        _capitalize(request.status),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: request.status.color,
+                          color: _getStatusColor(request.status),
                         ),
                       ),
                     ],
@@ -1027,19 +762,19 @@ class _RequestCard extends StatelessWidget {
                 const Icon(Icons.access_time, size: 14, color: Colors.black45),
                 const SizedBox(width: 4),
                 Text(
-                  _formatTimestamp(request.requestedAt),
+                  _formatTimestamp(request.timestamp),
                   style: const TextStyle(fontSize: 12, color: Colors.black45),
                 ),
               ],
             ),
-            if (request.description != null) ...[
+            if (request.description != null && request.description!.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
                 request.description!,
                 style: const TextStyle(fontSize: 13, color: Colors.black54),
               ),
             ],
-            if (request.notes != null) ...[
+            if (request.notes != null && request.notes!.isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(8),
@@ -1067,16 +802,82 @@ class _RequestCard extends StatelessWidget {
     );
   }
 
-  String _formatTimestamp(DateTime timestamp) {
-    final now = DateTime.now();
-    final diff = now.difference(timestamp);
-
-    if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}m ago';
-    } else if (diff.inHours < 24) {
-      return '${diff.inHours}h ago';
-    } else {
-      return '${diff.inDays}d ago';
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'pending':
+        return Colors.orange;
+      case 'approved':
+        return Colors.blue;
+      case 'fulfilled':
+        return Colors.green;
+      case 'rejected':
+        return Colors.red;
+      default:
+        return Colors.grey;
     }
+  }
+
+  IconData _getStatusIcon(String status) {
+    switch (status) {
+      case 'pending':
+        return Icons.access_time;
+      case 'approved':
+        return Icons.check_circle_outline;
+      case 'fulfilled':
+        return Icons.check_circle;
+      case 'rejected':
+        return Icons.cancel;
+      default:
+        return Icons.help;
+    }
+  }
+
+  IconData _getTypeIcon(String type) {
+    switch (type) {
+      case 'medical':
+        return Icons.medical_services;
+      case 'shelter':
+        return Icons.house_rounded;
+      case 'food':
+        return Icons.restaurant;
+      default:
+        return Icons.help;
+    }
+  }
+
+  Color _getTypeBackgroundColor(String type) {
+    switch (type) {
+      case 'medical':
+        return const Color(0xFFF1F4FF);
+      case 'shelter':
+        return const Color(0xFFFFF4E6);
+      case 'food':
+        return const Color(0xFFE8F5E9);
+      default:
+        return Colors.grey[100]!;
+    }
+  }
+
+  String _formatTimestamp(String timestamp) {
+    try {
+      final dateTime = DateTime.parse(timestamp);
+      final now = DateTime.now();
+      final diff = now.difference(dateTime);
+
+      if (diff.inMinutes < 60) {
+        return '${diff.inMinutes}m ago';
+      } else if (diff.inHours < 24) {
+        return '${diff.inHours}h ago';
+      } else {
+        return '${diff.inDays}d ago';
+      }
+    } catch (e) {
+      return 'Unknown';
+    }
+  }
+
+  String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1);
   }
 }
