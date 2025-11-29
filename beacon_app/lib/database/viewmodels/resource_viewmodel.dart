@@ -15,7 +15,7 @@ class ResourceViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  /// Get requested resources
+  /// Get requested resources (not offers)
   List<ResourceModel> get requestedResources =>
       _resources.where((r) => r.isRequested).toList();
 
@@ -23,9 +23,21 @@ class ResourceViewModel extends ChangeNotifier {
   List<ResourceModel> get offeredResources =>
       _resources.where((r) => r.isOffered).toList();
 
+  /// Get pending resources
+  List<ResourceModel> get pendingResources =>
+      _resources.where((r) => r.isPending).toList();
+
+  /// Get approved resources
+  List<ResourceModel> get approvedResources =>
+      _resources.where((r) => r.isApproved).toList();
+
   /// Get fulfilled resources
   List<ResourceModel> get fulfilledResources =>
       _resources.where((r) => r.isFulfilled).toList();
+
+  /// Get rejected resources
+  List<ResourceModel> get rejectedResources =>
+      _resources.where((r) => r.isRejected).toList();
 
   /// Get resource count
   int get resourceCount => _resources.length;
@@ -88,21 +100,31 @@ class ResourceViewModel extends ChangeNotifier {
   Future<int?> addResource({
     int? userId,
     required String type,
-    required int quantity,
+    required String itemName,
+    String? quantity,
+    String? description,
     required String status,
+    bool isOffer = false,
+    String? responderId,
+    String? notes,
   }) async {
     try {
       final resource = ResourceModel(
         userId: userId,
         type: type,
+        itemName: itemName,
         quantity: quantity,
+        description: description,
         status: status,
         timestamp: DateTime.now().toIso8601String(),
+        isOffer: isOffer,
+        responderId: responderId,
+        notes: notes,
       );
 
       final id = await _repository.addResource(resource);
       await loadResources();
-      debugPrint('[ResourceVM] Resource added: ID $id, Type: $type');
+      debugPrint('[ResourceVM] Resource added: ID $id, Type: $type, Item: $itemName, IsOffer: $isOffer');
       return id;
     } catch (e) {
       _error = 'Failed to add resource: $e';
@@ -116,13 +138,18 @@ class ResourceViewModel extends ChangeNotifier {
   Future<int?> requestResource({
     int? userId,
     required String type,
-    required int quantity,
+    required String itemName,
+    String? quantity,
+    String? description,
   }) async {
     return await addResource(
       userId: userId,
       type: type,
+      itemName: itemName,
       quantity: quantity,
-      status: 'requested',
+      description: description,
+      status: 'pending',
+      isOffer: false,
     );
   }
 
@@ -130,14 +157,37 @@ class ResourceViewModel extends ChangeNotifier {
   Future<int?> offerResource({
     int? userId,
     required String type,
-    required int quantity,
+    required String itemName,
+    String? quantity,
+    String? description,
   }) async {
     return await addResource(
       userId: userId,
       type: type,
+      itemName: itemName,
       quantity: quantity,
-      status: 'offered',
+      description: description,
+      status: 'pending',
+      isOffer: true,
     );
+  }
+
+  /// Load user's resources (both requests and offers)
+  Future<void> loadUserResources(int userId) async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      _resources = await _repository.getUserAllActivity(userId);
+      debugPrint('[ResourceVM] Loaded ${_resources.length} resources for user $userId');
+    } catch (e) {
+      _error = 'Failed to load user resources: $e';
+      debugPrint('[ResourceVM] Error loading user resources: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   /// Update resource status
@@ -167,14 +217,35 @@ class ResourceViewModel extends ChangeNotifier {
   }
 
   /// Update resource quantity
-  Future<void> updateQuantity(int id, int quantity) async {
+  Future<void> updateQuantity(int id, String quantity) async {
     try {
-      await _repository.updateResourceQuantity(id, quantity);
+      await _repository.updateResourceQuantity(id, int.tryParse(quantity) ?? 0);
       await loadResources();
       debugPrint('[ResourceVM] Resource quantity updated: ID $id to $quantity');
     } catch (e) {
       _error = 'Failed to update quantity: $e';
       debugPrint('[ResourceVM] Error updating quantity: $e');
+      notifyListeners();
+    }
+  }
+
+  /// Update resource with notes (for rejection, approval, etc.)
+  Future<void> updateResourceWithNotes(int id, String status, String? notes) async {
+    try {
+      final resource = findResource(id);
+      if (resource != null) {
+        final updatedResource = resource.copyWith(
+          status: status,
+          notes: notes,
+          updatedAt: DateTime.now().toIso8601String(),
+        );
+        await _repository.updateResource(updatedResource);
+        await loadResources();
+        debugPrint('[ResourceVM] Resource updated with notes: ID $id, Status: $status');
+      }
+    } catch (e) {
+      _error = 'Failed to update resource: $e';
+      debugPrint('[ResourceVM] Error updating resource: $e');
       notifyListeners();
     }
   }
@@ -213,7 +284,7 @@ class ResourceViewModel extends ChangeNotifier {
       return await _repository.getResourceCountsByStatus();
     } catch (e) {
       debugPrint('[ResourceVM] Error getting resource counts: $e');
-      return {'requested': 0, 'offered': 0, 'fulfilled': 0};
+      return {'pending': 0, 'approved': 0, 'fulfilled': 0, 'rejected': 0};
     }
   }
 
