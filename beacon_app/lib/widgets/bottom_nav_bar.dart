@@ -1,7 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../views/landing.dart';
 import '../views/resources.dart';
 import '../views/profile.dart';
+import '../views/room_chat.dart';
+import '../views/create_room.dart';
+import '../views/debug_database.dart';
+import '../views/my_resources_screen.dart';
+import '../views/available_resources_screen.dart';
+import '../services/voice_command_service.dart';
+import '../widgets/voice_command_dialog.dart';
+import '../database/viewmodels/room_viewmodel.dart';
+import '../theme/app_theme.dart';
 
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -220,15 +230,298 @@ class BottomNavBar extends StatelessWidget {
       ),
       child: IconButton(
         icon: const Icon(Icons.mic, color: Colors.white, size: 28),
-        onPressed: () {
-          // TODO: Handle microphone press - voice commands
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Voice command activated'),
-              duration: Duration(seconds: 2),
-            ),
+        onPressed: () => _showVoiceCommandDialog(context),
+      ),
+    );
+  }
+
+  /// Show voice command dialog
+  void _showVoiceCommandDialog(BuildContext context) {
+    VoiceCommandDialog.show(
+      context,
+      onCommand: (result) => _handleVoiceCommand(context, result),
+    );
+  }
+
+  /// Handle voice command result
+  void _handleVoiceCommand(BuildContext context, VoiceCommandResult result) {
+    debugPrint('[VoiceNav] Command: ${result.type} - ${result.action} - ${result.target}');
+
+    switch (result.type) {
+      case VoiceCommandType.navigate:
+        _handleNavigationCommand(context, result);
+        break;
+      case VoiceCommandType.roomAction:
+        _handleRoomCommand(context, result);
+        break;
+      case VoiceCommandType.resourceAction:
+        _handleResourceCommand(context, result);
+        break;
+      case VoiceCommandType.messageAction:
+        _handleMessageCommand(context, result);
+        break;
+      case VoiceCommandType.unknown:
+        _showFeedback(context, 'Command not recognized', isError: true);
+        break;
+    }
+  }
+
+  /// Handle navigation commands
+  void _handleNavigationCommand(BuildContext context, VoiceCommandResult result) {
+    final target = result.target;
+    
+    Widget? targetScreen;
+    String? feedbackMessage;
+
+    switch (target) {
+      case 'home':
+        targetScreen = const LandingPage();
+        feedbackMessage = 'Navigating to Home';
+        break;
+      case 'profile':
+        targetScreen = const ProfilePage();
+        feedbackMessage = 'Navigating to Profile';
+        break;
+      case 'resources':
+        targetScreen = const ResourcesScreen();
+        feedbackMessage = 'Navigating to Resources';
+        break;
+      case 'chat':
+        final roomVM = Provider.of<RoomViewModel>(context, listen: false);
+        if (roomVM.isRoomActive) {
+          targetScreen = const RoomChatScreen();
+          feedbackMessage = 'Opening Room Chat';
+        } else {
+          _showFeedback(context, 'Join a room first to access chat', isError: true);
+          return;
+        }
+        break;
+      case 'debug':
+        targetScreen = const DebugDatabaseScreen();
+        feedbackMessage = 'Opening Debug Database';
+        break;
+      default:
+        _showFeedback(context, 'Unknown destination: $target', isError: true);
+        return;
+    }
+
+    if (targetScreen != null) {
+      _showFeedback(context, feedbackMessage!);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => targetScreen!),
+      );
+    }
+  }
+
+  /// Handle room-related commands
+  void _handleRoomCommand(BuildContext context, VoiceCommandResult result) {
+    final roomVM = Provider.of<RoomViewModel>(context, listen: false);
+
+    switch (result.action) {
+      case 'create_room':
+        _showFeedback(context, 'Opening Create Room');
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const CreateRoomScreen()),
+        );
+        break;
+        
+      case 'join_room':
+        _showFeedback(context, 'Opening Join Room');
+        // Navigate to landing page where join room is available
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const LandingPage()),
+        );
+        // Show a snackbar hint
+        Future.delayed(const Duration(milliseconds: 500), () {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Tap "Join Room" to discover available rooms'),
+                duration: Duration(seconds: 3),
+              ),
+            );
+          }
+        });
+        break;
+        
+      case 'leave_room':
+        if (!roomVM.isRoomActive) {
+          _showFeedback(context, 'You are not in a room', isError: true);
+          return;
+        }
+        if (roomVM.isHost) {
+          _showFeedback(context, 'As host, use "close room" instead', isError: true);
+          return;
+        }
+        roomVM.leaveRoom();
+        _showFeedback(context, 'Left the room');
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const LandingPage()),
+        );
+        break;
+        
+      case 'close_room':
+        if (!roomVM.isRoomActive) {
+          _showFeedback(context, 'You are not in a room', isError: true);
+          return;
+        }
+        if (!roomVM.isHost) {
+          _showFeedback(context, 'Only the host can close the room', isError: true);
+          return;
+        }
+        roomVM.closeRoom();
+        _showFeedback(context, 'Room closed');
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const LandingPage()),
+        );
+        break;
+        
+      case 'emergency':
+        if (!roomVM.isRoomActive) {
+          _showFeedback(context, 'Join a room first to send emergency alerts', isError: true);
+          return;
+        }
+        // Send emergency alert
+        final userName = roomVM.currentUserName ?? 'User';
+        roomVM.sendEmergencyAlert(result.message ?? 'Emergency!', userName);
+        _showFeedback(context, '🚨 Emergency alert sent!');
+        break;
+        
+      default:
+        _showFeedback(context, 'Unknown room command', isError: true);
+    }
+  }
+
+  /// Handle resource-related commands
+  void _handleResourceCommand(BuildContext context, VoiceCommandResult result) {
+    final roomVM = Provider.of<RoomViewModel>(context, listen: false);
+
+    switch (result.action) {
+      case 'offer_resource':
+        if (!roomVM.isRoomActive) {
+          _showFeedback(context, 'Join a room first to offer resources', isError: true);
+          return;
+        }
+        _showFeedback(context, 'Opening Resources - Select category to offer');
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const ResourcesScreen()),
+        );
+        break;
+        
+      case 'request_resource':
+        if (!roomVM.isRoomActive) {
+          _showFeedback(context, 'Join a room first to request resources', isError: true);
+          return;
+        }
+        _showFeedback(context, 'Opening Resources - Select category to request');
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const ResourcesScreen()),
+        );
+        break;
+        
+      case 'my_resources':
+        if (!roomVM.isRoomActive) {
+          _showFeedback(context, 'Join a room first to view your resources', isError: true);
+          return;
+        }
+        _showFeedback(context, 'Opening My Resources');
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const MyResourcesScreen()),
+        );
+        break;
+        
+      case 'available_resources':
+        if (!roomVM.isRoomActive) {
+          _showFeedback(context, 'Join a room first to view available resources', isError: true);
+          return;
+        }
+        _showFeedback(context, 'Opening Available Resources');
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const AvailableResourcesScreen()),
+        );
+        break;
+        
+      default:
+        _showFeedback(context, 'Navigating to Resources');
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const ResourcesScreen()),
+        );
+    }
+  }
+
+  /// Handle message-related commands
+  void _handleMessageCommand(BuildContext context, VoiceCommandResult result) {
+    final roomVM = Provider.of<RoomViewModel>(context, listen: false);
+
+    if (!roomVM.isRoomActive) {
+      _showFeedback(context, 'Join a room first to send messages', isError: true);
+      return;
+    }
+
+    switch (result.action) {
+      case 'send_message':
+        if (result.message != null && result.message!.isNotEmpty) {
+          // Send the message directly
+          roomVM.sendMessage(result.message!);
+          _showFeedback(context, 'Message sent: "${result.message}"');
+        } else {
+          // Open chat screen
+          _showFeedback(context, 'Opening Chat');
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const RoomChatScreen()),
           );
-        },
+        }
+        break;
+        
+      case 'open_chat':
+        _showFeedback(context, 'Opening Chat');
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const RoomChatScreen()),
+        );
+        break;
+        
+      default:
+        _showFeedback(context, 'Opening Chat');
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const RoomChatScreen()),
+        );
+    }
+  }
+
+  /// Show feedback snackbar
+  void _showFeedback(BuildContext context, String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: isError ? AppTheme.error : AppTheme.success,
+        duration: Duration(seconds: isError ? 3 : 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(16),
       ),
     );
   }
