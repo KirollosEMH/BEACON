@@ -39,11 +39,28 @@ dependencies:
   # Database
   sqflite_sqlcipher: ^3.1.1
   # sqlcipher_flutter_libs: ^0.5.0
-  path_provider: ^2.0.0
+  # path_provider: ^2.0.0
   path: ^1.8.3
 
   # State Management
   provider: ^6.0.0
+
+  # Secure Storage for encryption keys
+  flutter_secure_storage: ^9.2.2
+
+  nearby_connections: ^4.3.0
+  location: ^6.0.2
+  path_provider: ^2.1.4
+  flutter_local_notifications: ^18.0.1
+  image_picker: ^1.1.2
+  permission_handler: ^11.3.1
+  url_launcher: ^6.3.1
+  
+  # Speech to Text for voice commands
+  speech_to_text: ^7.0.0
+  
+  # Notifications
+  # flutter_local_notifications: ^17.2.3
 
 dev_dependencies:
   flutter_test:

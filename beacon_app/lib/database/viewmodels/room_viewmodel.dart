@@ -1,0 +1,1028 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:nearby_connections/nearby_connections.dart';
+import '../../services/nearby_connections_service.dart';
+import '../../services/local_notification_service.dart';
+import '../models/resource_model.dart';
+import '../models/notification_model.dart';
+import '../models/chat_history_model.dart';
+import '../models/saved_resource_model.dart';
+import '../models/emergency_alert_model.dart';
+import '../models/room_history_model.dart';
+import '../repositories/chat_history_repository.dart';
+import '../repositories/saved_resource_repository.dart';
+import '../repositories/emergency_alert_repository.dart';
+import '../repositories/room_history_repository.dart';
+import 'notification_viewmodel.dart';
+
+
+class ChatMessage {
+  final String senderId;
+  final String senderName;
+  final String message;
+  final DateTime timestamp;
+  final bool isSent; // true if sent by current user
+
+  ChatMessage({
+    required this.senderId,
+    required this.senderName,
+    required this.message,
+    required this.timestamp,
+    required this.isSent,
+  });
+}
+
+class ConnectedDevice {
+  final String endpointId;
+  final String name;
+  final DateTime connectedAt;
+
+  ConnectedDevice({
+    required this.endpointId,
+    required this.name,
+    required this.connectedAt,
+  });
+}
+
+class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
+  final NearbyConnectionsService _nearbyService = NearbyConnectionsService();
+  final LocalNotificationService _notificationService = LocalNotificationService();
+  
+  // New repositories for persistence
+  final ChatHistoryRepository _chatHistoryRepository = ChatHistoryRepository();
+  final SavedResourceRepository _savedResourceRepository = SavedResourceRepository();
+  final EmergencyAlertRepository _emergencyAlertRepository = EmergencyAlertRepository();
+  final RoomHistoryRepository _roomHistoryRepository = RoomHistoryRepository();
+  
+  // Current room history entry ID (for updating when leaving)
+  int? _currentRoomHistoryId;
+  
+  // Notification ViewModel (set externally)
+  NotificationViewModel? _notificationViewModel;
+  
+  // Setter for NotificationViewModel
+  void setNotificationViewModel(NotificationViewModel viewModel) {
+    _notificationViewModel = viewModel;
+  }
+
+  // App lifecycle state
+  AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
+  bool get isAppActive => _lifecycleState == AppLifecycleState.resumed;
+
+  // Room state
+  String? _roomName;
+  String? _currentUserId;
+  String? _currentUserName;
+  String? _currentUserPhoneNumber;
+  bool _isHost = false;
+  bool _isRoomActive = false;
+  bool _isRoomClosed = false;
+
+  // Connected devices
+  final Map<String, ConnectedDevice> _connectedDevices = {};
+  
+  // Pending connections (for host approval)
+  final Map<String, ConnectionInfo> _pendingConnections = {};
+
+  // Messages
+  final List<ChatMessage> _messages = [];
+
+  // Resources
+  final List<ResourceModel> _offeredResources = [];
+  final List<ResourceModel> _requestedResources = [];
+
+  // Discovered endpoints (for joining)
+  final Map<String, String> _discoveredEndpoints = {}; // id -> name
+
+  // Getters
+  String? get roomName => _roomName;
+  String? get currentUserId => _currentUserId;
+  String? get currentUserName => _currentUserName;
+  bool get isHost => _isHost;
+  bool get isRoomActive => _isRoomActive;
+  bool get isRoomClosed => _isRoomClosed;
+  List<ConnectedDevice> get connectedDevices => _connectedDevices.values.toList();
+  int get connectedDevicesCount => _connectedDevices.length + (_isHost ? 1 : 0); // +1 for host
+  List<ChatMessage> get messages => List.unmodifiable(_messages);
+  List<ResourceModel> get offeredResources => List.unmodifiable(_offeredResources);
+  List<ResourceModel> get requestedResources => List.unmodifiable(_requestedResources);
+  List<ResourceModel> get myOfferedResources => _offeredResources.where((r) => r.deviceId == _currentUserId).toList();
+  List<ResourceModel> get myRequestedResources => _requestedResources.where((r) => r.deviceId == _currentUserId).toList();
+  // Resources from others (excludes current user's own resources)
+  List<ResourceModel> get othersOfferedResources => _offeredResources.where((r) => r.deviceId != _currentUserId).toList();
+  List<ResourceModel> get othersRequestedResources => _requestedResources.where((r) => r.deviceId != _currentUserId).toList();
+  Map<String, ConnectionInfo> get pendingConnections => Map.unmodifiable(_pendingConnections);
+  Map<String, String> get discoveredEndpoints => Map.unmodifiable(_discoveredEndpoints);
+
+  // Initialize service callbacks
+  void _initializeCallbacks() {
+    _nearbyService.onPayloadReceived = (endpointId, bytes) {
+      _handleIncomingMessage(endpointId, bytes);
+    };
+  }
+
+  // Create room (Host)
+  Future<bool> createRoom(String roomName, String userName, String phoneNumber) async {
+    try {
+      _initializeCallbacks();
+      
+      // Setup lifecycle observer
+      WidgetsFlutterBinding.ensureInitialized();
+      WidgetsBinding.instance.addObserver(this);
+      await _notificationService.initialize();
+      await _notificationService.requestPermissions();
+      
+      _roomName = roomName;
+      _currentUserName = userName;
+      _currentUserPhoneNumber = phoneNumber;
+      _currentUserId = DateTime.now().millisecondsSinceEpoch.toString();
+      _isHost = true;
+      _isRoomActive = false;
+      _isRoomClosed = false;
+      
+      bool success = await _nearbyService.startAdvertising(
+        userName: roomName,
+        onConnectionInit: _handleConnectionInitiated,
+        onConnectionRes: _handleConnectionResult,
+        onDisconnect: _handleDisconnection,
+      );
+
+      if (success) {
+        _isRoomActive = true;
+        _addSystemMessage("Room '$roomName' created. Waiting for participants...");
+        
+        // Save room to history
+        final roomHistory = RoomHistoryModel(
+          roomName: roomName,
+          hostName: userName,
+          joinedAt: DateTime.now(),
+        );
+        _currentRoomHistoryId = await _roomHistoryRepository.saveRoomJoin(roomHistory);
+        debugPrint("[DB] Room creation saved to history");
+      }
+
+      notifyListeners();
+      return success;
+    } catch (e) {
+      debugPrint("Error creating room: $e");
+      return false;
+    }
+  }
+
+  // Start discovery (Join existing rooms)
+  Future<bool> startDiscovery(String userName, String phoneNumber) async {
+    try {
+      _initializeCallbacks();
+      
+      // Setup lifecycle observer
+      WidgetsFlutterBinding.ensureInitialized();
+      WidgetsBinding.instance.addObserver(this);
+      await _notificationService.initialize();
+      await _notificationService.requestPermissions();
+      
+      _currentUserName = userName;
+      _currentUserPhoneNumber = phoneNumber;
+      _currentUserId = DateTime.now().millisecondsSinceEpoch.toString();
+      _isHost = false;
+      _discoveredEndpoints.clear();
+
+      bool success = await _nearbyService.startDiscovery(
+        userName: userName,
+        onEndpointDiscovered: (id, name, serviceId) {
+          _discoveredEndpoints[id] = name;
+          notifyListeners();
+        },
+        onEndpointGone: (id) {
+          _discoveredEndpoints.remove(id);
+          notifyListeners();
+        },
+      );
+
+      notifyListeners();
+      return success;
+    } catch (e) {
+      debugPrint("Error starting discovery: $e");
+      return false;
+    }
+  }
+
+  // Stop discovery
+  Future<void> stopDiscovery() async {
+    await _nearbyService.stopDiscovery();
+    _discoveredEndpoints.clear();
+    notifyListeners();
+  }
+
+  // Join room (Guest)
+  Future<void> joinRoom(String endpointId, String roomName) async {
+    try {
+      _roomName = roomName;
+      _isRoomActive = true;
+      _isRoomClosed = false;
+
+      // Save room join to history
+      final roomHistory = RoomHistoryModel(
+        roomName: roomName,
+        hostName: null, // Unknown for guest
+        joinedAt: DateTime.now(),
+      );
+      _currentRoomHistoryId = await _roomHistoryRepository.saveRoomJoin(roomHistory);
+      debugPrint("[DB] Room join saved to history");
+
+      await _nearbyService.requestConnection(
+        userName: _currentUserName!,
+        endpointId: endpointId,
+        onConnectionInit: _handleConnectionInitiated,
+        onConnectionRes: _handleConnectionResult,
+        onDisconnect: _handleDisconnection,
+      );
+
+      notifyListeners();
+    } catch (e) {
+      debugPrint("Error joining room: $e");
+    }
+  }
+
+  // Handle connection initiated
+  void _handleConnectionInitiated(String endpointId, ConnectionInfo info) {
+    debugPrint("Connection initiated with: ${info.endpointName}");
+    
+    if (_isHost) {
+      // Host receives connection request
+      _pendingConnections[endpointId] = info;
+      notifyListeners();
+    } else {
+      // Guest automatically accepts
+      _nearbyService.acceptConnection(endpointId);
+    }
+  }
+
+  // Accept connection (Host only)
+  Future<void> acceptConnection(String endpointId, ConnectionInfo info) async {
+    await _nearbyService.acceptConnection(endpointId);
+    _pendingConnections.remove(endpointId);
+    notifyListeners();
+  }
+
+  // Reject connection (Host only)
+  Future<void> rejectConnection(String endpointId) async {
+    await _nearbyService.rejectConnection(endpointId);
+    _pendingConnections.remove(endpointId);
+    notifyListeners();
+  }
+
+  // Handle connection result
+  void _handleConnectionResult(String endpointId, Status status) async {
+    if (status == Status.CONNECTED) {
+      String deviceName = _nearbyService.connectedEndpoints[endpointId]?.endpointName ?? "Unknown";
+      
+      _connectedDevices[endpointId] = ConnectedDevice(
+        endpointId: endpointId,
+        name: deviceName,
+        connectedAt: DateTime.now(),
+      );
+
+      // For guest, show "You joined the room", for host show the guest's name
+      if (_isHost) {
+        _addSystemMessage("${deviceName} joined the room");
+        _sendSystemMessageToEndpoint(endpointId, "Welcome to $_roomName!");
+      } else {
+        _addSystemMessage("You joined $_roomName");
+      }
+    } else if (status == Status.REJECTED) {
+      _addSystemMessage("Connection rejected");
+    } else if (status == Status.ERROR) {
+      _addSystemMessage("Connection error");
+    }
+
+    notifyListeners();
+  }
+
+  // Handle disconnection
+  void _handleDisconnection(String endpointId) {
+    ConnectedDevice? device = _connectedDevices.remove(endpointId);
+    if (device != null) {
+      _addSystemMessage("${device.name} left the room");
+    }
+    notifyListeners();
+  }
+
+  // Handle incoming message
+  Future<void> _handleIncomingMessage(String endpointId, Uint8List bytes) async {
+    try {
+      String messageText = String.fromCharCodes(bytes);
+      
+      // Check if it's an emergency alert
+      if (messageText.startsWith("ALERT:")) {
+        String alertJson = messageText.substring(6);
+        Map<String, dynamic> alertData = json.decode(alertJson);
+        String senderName = alertData['senderName'] ?? 'Someone';
+        String alertMessage = alertData['message'] ?? '';
+        
+        // Add system message
+        _addSystemMessage("🚨 Emergency Alert from $senderName: $alertMessage");
+        
+        // Create notification
+        _notificationViewModel?.createNotification(
+          DateTime.now().millisecondsSinceEpoch.toString(),
+          '🚨 Emergency Alert',
+          alertMessage,
+          NotificationType.alert,
+        );
+        
+        // Show system notification if app is not active
+        if (!isAppActive) {
+          await _notificationService.showMessageNotification(
+            senderName: senderName,
+            message: "🚨 Emergency Alert: $alertMessage",
+            roomName: _roomName ?? 'Emergency',
+          );
+        }
+        
+        // If host, broadcast to other participants
+        if (_isHost) {
+          _broadcastMessageToOthers(endpointId, bytes);
+        }
+        
+        notifyListeners();
+        return;
+      }
+      
+      // Check if it's a system message
+      if (messageText.startsWith("SYSTEM:")) {
+        String systemMsg = messageText.substring(7);
+        if (systemMsg == "ROOM_CLOSED") {
+          _handleRoomClosed();
+          return;
+        }
+        _addSystemMessage(systemMsg);
+        return;
+      }
+
+      // Check if it's a resource message
+      if (messageText.startsWith("RESOURCE:")) {
+        String resourceJson = messageText.substring(9);
+        Map<String, dynamic> resourceData = json.decode(resourceJson);
+        
+        String resourceType = resourceData['type'] ?? '';
+        String deviceName = resourceData['deviceName'] ?? 'Unknown';
+        String item = resourceData['item'] ?? '';
+        
+        // Handle resource deletion
+        if (resourceType == 'RESOURCE_DELETE') {
+          int resourceId = resourceData['resourceId'];
+          String deleteType = resourceData['resourceType'] ?? '';
+          
+          if (deleteType == 'offer') {
+            _offeredResources.removeWhere((r) => r.id == resourceId);
+          } else if (deleteType == 'request') {
+            _requestedResources.removeWhere((r) => r.id == resourceId);
+          }
+          
+          // If host, broadcast to other participants
+          if (_isHost) {
+            _broadcastMessageToOthers(endpointId, bytes);
+          }
+          
+          notifyListeners();
+          return;
+        }
+        
+        // Create ResourceModel from incoming data
+        ResourceModel resource = ResourceModel(
+          id: DateTime.now().millisecondsSinceEpoch,
+          type: resourceData['category'] ?? '',
+          quantity: resourceData['quantity'] ?? 1,
+          status: 'pending',
+          timestamp: resourceData['timestamp'] ?? DateTime.now().toIso8601String(),
+          deviceId: resourceData['deviceId'],
+          deviceName: deviceName,
+          senderPhoneNumber: resourceData['senderPhoneNumber'],
+          item: item,
+          action: resourceType == 'RESOURCE_OFFER' ? 'offer' : 'request',
+          category: resourceData['category'],
+          description: resourceData['description'],
+          responseStatus: 'pending',
+        );
+        
+        // Handle resource quantity update
+        if (resourceType == 'RESOURCE_UPDATE') {
+          int resourceId = resourceData['resourceId'];
+          int newQuantity = resourceData['quantity'] ?? 0;
+          
+          // Update or remove the resource
+          final index = _offeredResources.indexWhere((r) => r.id == resourceId);
+          if (index != -1) {
+            if (newQuantity > 0) {
+              _offeredResources[index] = ResourceModel(
+                id: _offeredResources[index].id,
+                type: _offeredResources[index].type,
+                quantity: newQuantity,
+                status: _offeredResources[index].status,
+                timestamp: _offeredResources[index].timestamp,
+                deviceId: _offeredResources[index].deviceId,
+                deviceName: _offeredResources[index].deviceName,
+                senderPhoneNumber: _offeredResources[index].senderPhoneNumber,
+                item: _offeredResources[index].item,
+                action: _offeredResources[index].action,
+                category: _offeredResources[index].category,
+                description: _offeredResources[index].description,
+                responseStatus: _offeredResources[index].responseStatus,
+              );
+            } else {
+              _offeredResources.removeAt(index);
+            }
+          }
+          
+          // If host, broadcast to other participants
+          if (_isHost) {
+            _broadcastMessageToOthers(endpointId, bytes);
+          }
+          
+          notifyListeners();
+          return;
+        }
+        
+        // Store the resource
+        if (resourceType == 'RESOURCE_OFFER') {
+          _offeredResources.add(resource);
+          _addSystemMessage("$deviceName offered: $item");
+        } else if (resourceType == 'RESOURCE_REQUEST') {
+          _requestedResources.add(resource);
+          _addSystemMessage("$deviceName requested: $item");
+        }
+        
+        // Show notification if app is not active
+        if (!isAppActive) {
+          String notificationMsg = resourceType == 'RESOURCE_OFFER' 
+              ? "$deviceName offered $item"
+              : "$deviceName requested $item";
+          await _notificationService.showMessageNotification(
+            senderName: deviceName,
+            message: notificationMsg,
+            roomName: _roomName ?? 'Room',
+          );
+        }
+        
+        // If host, broadcast to other participants
+        if (_isHost) {
+          _broadcastMessageToOthers(endpointId, bytes);
+        }
+        
+        notifyListeners();
+        return;
+      }
+
+      // Parse regular message
+      Map<String, dynamic> messageData = json.decode(messageText);
+      
+      ChatMessage message = ChatMessage(
+        senderId: messageData['senderId'] ?? endpointId,
+        senderName: messageData['senderName'] ?? 'Unknown',
+        message: messageData['message'] ?? '',
+        timestamp: DateTime.parse(messageData['timestamp']),
+        isSent: false,
+      );
+
+      _messages.add(message);
+      
+      // Save incoming message to chat history
+      if (_roomName != null && _currentUserId != null) {
+        final chatHistory = ChatHistoryModel(
+          roomId: _currentUserId!,
+          roomName: _roomName!,
+          senderName: message.senderName,
+          senderPhone: null,
+          message: message.message,
+          messageType: 'text',
+          isOwnMessage: false,
+          timestamp: message.timestamp,
+        );
+        await _chatHistoryRepository.saveMessage(chatHistory);
+        debugPrint("[DB] Incoming message saved to chat history");
+      }
+      
+      // Show notification if app is not active
+      if (!isAppActive) {
+        await _notificationService.showMessageNotification(
+          senderName: message.senderName,
+          message: message.message,
+          roomName: _roomName ?? 'Room',
+        );
+      }
+      
+      // If host, broadcast to other participants
+      if (_isHost) {
+        _broadcastMessageToOthers(endpointId, bytes);
+      }
+      
+      notifyListeners();
+    } catch (e) {
+      debugPrint("Error handling incoming message: $e");
+    }
+  }
+
+  // Send emergency alert
+  Future<void> sendEmergencyAlert(String alertMessage, String senderName) async {
+    if (_isRoomClosed) return;
+
+    try {
+      // Add system message to chat
+      _addSystemMessage("🚨 Emergency Alert from $senderName: $alertMessage");
+
+      // Save emergency alert to database
+      final alert = EmergencyAlertModel(
+        alertType: 'sos',
+        message: alertMessage,
+        senderName: senderName,
+        senderPhone: _currentUserPhoneNumber,
+        roomId: _currentUserId,
+        timestamp: DateTime.now(),
+      );
+      await _emergencyAlertRepository.saveAlert(alert);
+      debugPrint("[DB] Emergency alert saved to database");
+
+      // Prepare alert payload
+      Map<String, dynamic> alertData = {
+        'senderName': senderName,
+        'message': alertMessage,
+        'timestamp': DateTime.now().toIso8601String(),
+      };
+
+      String alertJson = json.encode(alertData);
+      await _nearbyService.sendMessage("ALERT:$alertJson");
+      debugPrint("Emergency alert broadcasted: $alertMessage");
+    } catch (e) {
+      debugPrint("Error sending emergency alert: $e");
+    }
+  }
+
+  // Send message
+  Future<void> sendMessage(String messageText) async {
+    if (messageText.trim().isEmpty || _isRoomClosed) return;
+
+    try {
+      ChatMessage message = ChatMessage(
+        senderId: _currentUserId!,
+        senderName: _currentUserName!,
+        message: messageText,
+        timestamp: DateTime.now(),
+        isSent: true,
+      );
+
+      _messages.add(message);
+      notifyListeners();
+
+      // Save to chat history
+      if (_roomName != null) {
+        final chatHistory = ChatHistoryModel(
+          roomId: _currentUserId!,
+          roomName: _roomName!,
+          senderName: message.senderName,
+          senderPhone: _currentUserPhoneNumber,
+          message: message.message,
+          messageType: 'text',
+          isOwnMessage: true,
+          timestamp: message.timestamp,
+        );
+        await _chatHistoryRepository.saveMessage(chatHistory);
+        debugPrint("[DB] Sent message saved to chat history");
+      }
+
+      // Prepare message payload
+      Map<String, dynamic> messageData = {
+        'senderId': message.senderId,
+        'senderName': message.senderName,
+        'message': message.message,
+        'timestamp': message.timestamp.toIso8601String(),
+      };
+
+      String messageJson = json.encode(messageData);
+      await _nearbyService.sendMessage(messageJson);
+    } catch (e) {
+      debugPrint("Error sending message: $e");
+    }
+  }
+
+  // Broadcast message to other participants (Host only)
+  Future<void> _broadcastMessageToOthers(String excludeEndpointId, Uint8List bytes) async {
+    for (String endpointId in _connectedDevices.keys) {
+      if (endpointId != excludeEndpointId) {
+        await _nearbyService.sendMessage(String.fromCharCodes(bytes), specificEndpointId: endpointId);
+      }
+    }
+  }
+
+  // Send system message to specific endpoint
+  Future<void> _sendSystemMessageToEndpoint(String endpointId, String message) async {
+    await _nearbyService.sendMessage("SYSTEM:$message", specificEndpointId: endpointId);
+  }
+
+  // Add system message
+  void _addSystemMessage(String message) {
+    _messages.add(ChatMessage(
+      senderId: "system",
+      senderName: "System",
+      message: message,
+      timestamp: DateTime.now(),
+      isSent: false,
+    ));
+    notifyListeners();
+  }
+
+  // Close room (Host only)
+  Future<void> closeRoom() async {
+    if (!_isHost) return;
+
+    _isRoomClosed = true;
+    
+    // Update room history with leave time
+    if (_currentRoomHistoryId != null) {
+      await _roomHistoryRepository.recordRoomLeave(
+        _currentRoomHistoryId!,
+        participantCount: _connectedDevices.length + 1,
+      );
+      debugPrint("[DB] Room close recorded in history");
+    }
+    
+    // Notify all participants
+    await _nearbyService.sendMessage("SYSTEM:ROOM_CLOSED");
+    
+    _addSystemMessage("Room closed by host");
+    
+    // Disconnect all
+    await _nearbyService.stopAllEndpoints();
+    await _nearbyService.stopAdvertising();
+    
+    _connectedDevices.clear();
+    _isRoomActive = false;
+    
+    notifyListeners();
+  }
+
+  // Handle room closed (Guest)
+  void _handleRoomClosed() {
+    _isRoomClosed = true;
+    _isRoomActive = false;
+    _addSystemMessage("Room has been closed by the host");
+    notifyListeners();
+  }
+
+  // Leave room (Guest only)
+  Future<void> leaveRoom() async {
+    if (_isHost) return;
+
+    // Update room history with leave time
+    if (_currentRoomHistoryId != null) {
+      await _roomHistoryRepository.recordRoomLeave(_currentRoomHistoryId!);
+      debugPrint("[DB] Room leave recorded in history");
+    }
+
+    await _nearbyService.stopAllEndpoints();
+    await _nearbyService.stopDiscovery();
+    
+    _connectedDevices.clear();
+    _isRoomActive = false;
+    _messages.clear();
+    
+    notifyListeners();
+  }
+
+  // Send resource offer
+  Future<void> sendResourceOffer({
+    required String category,
+    required String item,
+    required int quantity,
+    required String description,
+  }) async {
+    if (_isRoomClosed || !_isRoomActive) {
+      throw Exception('Room is not active');
+    }
+
+    try {
+      final timestamp = DateTime.now();
+      final resourceId = timestamp.millisecondsSinceEpoch;
+      
+      // Create ResourceModel for local list
+      final resource = ResourceModel(
+        id: resourceId,
+        type: category,
+        quantity: quantity,
+        status: 'active',
+        timestamp: timestamp.toIso8601String(),
+        deviceId: _currentUserId,
+        deviceName: _currentUserName,
+        senderPhoneNumber: _currentUserPhoneNumber,
+        item: item,
+        action: 'offer',
+        category: category,
+        description: description,
+        responseStatus: 'pending',
+      );
+      
+      // Add to local list
+      _offeredResources.add(resource);
+      notifyListeners();
+      
+      // Save to database
+      final savedResource = SavedResourceModel(
+        roomId: _currentUserId,
+        type: 'offer',
+        category: category,
+        item: item,
+        quantity: quantity,
+        description: description,
+        ownerName: _currentUserName!,
+        ownerPhone: _currentUserPhoneNumber,
+        status: 'active',
+        timestamp: timestamp,
+      );
+      await _savedResourceRepository.saveResource(savedResource);
+      debugPrint("[DB] Resource offer saved to database");
+      
+      // Prepare and send network message
+      Map<String, dynamic> resourceData = {
+        'type': 'RESOURCE_OFFER',
+        'deviceId': _currentUserId!,
+        'deviceName': _currentUserName!,
+        'senderPhoneNumber': _currentUserPhoneNumber!,
+        'category': category,
+        'item': item,
+        'quantity': quantity,
+        'description': description,
+        'timestamp': timestamp.toIso8601String(),
+      };
+
+      String resourceJson = json.encode(resourceData);
+      await _nearbyService.sendMessage("RESOURCE:$resourceJson");
+      
+      debugPrint("Resource offer sent: $item");
+    } catch (e) {
+      debugPrint("Error sending resource offer: $e");
+      rethrow;
+    }
+  }
+
+  // Send resource request
+  Future<void> sendResourceRequest({
+    required String category,
+    required String item,
+    required int quantity,
+    required String description,
+    required String urgency,
+  }) async {
+    if (_isRoomClosed || !_isRoomActive) {
+      throw Exception('Room is not active');
+    }
+
+    try {
+      final timestamp = DateTime.now();
+      final resourceId = timestamp.millisecondsSinceEpoch;
+      
+      // Create ResourceModel for local list
+      final resource = ResourceModel(
+        id: resourceId,
+        type: category,
+        quantity: quantity,
+        status: 'active',
+        timestamp: timestamp.toIso8601String(),
+        deviceId: _currentUserId,
+        deviceName: _currentUserName,
+        senderPhoneNumber: _currentUserPhoneNumber,
+        item: item,
+        action: 'request',
+        category: category,
+        description: description,
+        responseStatus: 'pending',
+      );
+      
+      // Add to local list
+      _requestedResources.add(resource);
+      notifyListeners();
+      
+      // Save to database
+      final savedResource = SavedResourceModel(
+        roomId: _currentUserId,
+        type: 'request',
+        category: category,
+        item: item,
+        quantity: quantity,
+        description: description,
+        urgency: urgency,
+        ownerName: _currentUserName!,
+        ownerPhone: _currentUserPhoneNumber,
+        status: 'active',
+        timestamp: timestamp,
+      );
+      await _savedResourceRepository.saveResource(savedResource);
+      debugPrint("[DB] Resource request saved to database");
+      
+      // Prepare and send network message
+      Map<String, dynamic> resourceData = {
+        'type': 'RESOURCE_REQUEST',
+        'deviceId': _currentUserId!,
+        'deviceName': _currentUserName!,
+        'senderPhoneNumber': _currentUserPhoneNumber!,
+        'category': category,
+        'item': item,
+        'quantity': quantity,
+        'description': description,
+        'urgency': urgency,
+        'timestamp': timestamp.toIso8601String(),
+      };
+
+      String resourceJson = json.encode(resourceData);
+      await _nearbyService.sendMessage("RESOURCE:$resourceJson");
+      
+      debugPrint("Resource request sent: $item");
+    } catch (e) {
+      debugPrint("Error sending resource request: $e");
+      rethrow;
+    }
+  }
+
+  // Delete resource offer
+  Future<void> deleteResourceOffer(ResourceModel resource) async {
+    if (_isRoomClosed || !_isRoomActive) {
+      throw Exception('Room is not active');
+    }
+
+    try {
+      // Remove from local list
+      _offeredResources.removeWhere((r) => r.id == resource.id);
+      
+      // Broadcast deletion message
+      Map<String, dynamic> deleteData = {
+        'type': 'RESOURCE_DELETE',
+        'resourceId': resource.id,
+        'resourceType': 'offer',
+        'deviceId': _currentUserId!,
+        'deviceName': _currentUserName!,
+        'item': resource.item ?? resource.type,
+      };
+      
+      String deleteJson = json.encode(deleteData);
+      await _nearbyService.sendMessage("RESOURCE:$deleteJson");
+      
+      // Send system message
+      String deleteMessage = "$_currentUserName deleted ${resource.item ?? resource.type} offer";
+      await _nearbyService.sendMessage("SYSTEM:$deleteMessage");
+      _addSystemMessage(deleteMessage);
+      
+      notifyListeners();
+      debugPrint("Resource offer deleted: ${resource.item ?? resource.type}");
+    } catch (e) {
+      debugPrint("Error deleting resource offer: $e");
+      rethrow;
+    }
+  }
+
+  // Delete resource request
+  Future<void> deleteResourceRequest(ResourceModel resource) async {
+    if (_isRoomClosed || !_isRoomActive) {
+      throw Exception('Room is not active');
+    }
+
+    try {
+      // Remove from local list
+      _requestedResources.removeWhere((r) => r.id == resource.id);
+      
+      // Broadcast deletion message
+      Map<String, dynamic> deleteData = {
+        'type': 'RESOURCE_DELETE',
+        'resourceId': resource.id,
+        'resourceType': 'request',
+        'deviceId': _currentUserId!,
+        'deviceName': _currentUserName!,
+        'item': resource.item ?? resource.type,
+      };
+      
+      String deleteJson = json.encode(deleteData);
+      await _nearbyService.sendMessage("RESOURCE:$deleteJson");
+      
+      // Send system message
+      String deleteMessage = "$_currentUserName deleted ${resource.item ?? resource.type} request";
+      await _nearbyService.sendMessage("SYSTEM:$deleteMessage");
+      _addSystemMessage(deleteMessage);
+      
+      notifyListeners();
+      debugPrint("Resource request deleted: ${resource.item ?? resource.type}");
+    } catch (e) {
+      debugPrint("Error deleting resource request: $e");
+      rethrow;
+    }
+  }
+
+  // Accept resource offer
+  Future<void> acceptResourceOffer(ResourceModel resource) async {
+    if (_isRoomClosed || !_isRoomActive) {
+      throw Exception('Room is not active');
+    }
+
+    try {
+      // Find the resource and decrement quantity
+      final index = _offeredResources.indexWhere((r) => r.id == resource.id);
+      if (index != -1) {
+        final newQuantity = _offeredResources[index].quantity - 1;
+        
+        if (newQuantity > 0) {
+          // Decrease quantity by 1
+          _offeredResources[index] = ResourceModel(
+            id: _offeredResources[index].id,
+            type: _offeredResources[index].type,
+            quantity: newQuantity,
+            status: _offeredResources[index].status,
+            timestamp: _offeredResources[index].timestamp,
+            deviceId: _offeredResources[index].deviceId,
+            deviceName: _offeredResources[index].deviceName,
+            senderPhoneNumber: _offeredResources[index].senderPhoneNumber,
+            item: _offeredResources[index].item,
+            action: _offeredResources[index].action,
+            category: _offeredResources[index].category,
+            description: _offeredResources[index].description,
+            responseStatus: _offeredResources[index].responseStatus,
+          );
+        } else {
+          // Remove if quantity reaches 0
+          _offeredResources.removeAt(index);
+        }
+        
+        // Broadcast quantity update to all participants
+        Map<String, dynamic> updateData = {
+          'type': 'RESOURCE_UPDATE',
+          'resourceId': resource.id,
+          'quantity': newQuantity,
+        };
+        String updateJson = json.encode(updateData);
+        await _nearbyService.sendMessage("RESOURCE:$updateJson");
+      }
+      
+      // Send system message
+      String acceptMessage = "$_currentUserName accepted ${resource.type} offer from ${resource.deviceName}";
+      await _nearbyService.sendMessage("SYSTEM:$acceptMessage");
+      _addSystemMessage(acceptMessage);
+      
+      notifyListeners();
+      debugPrint("Resource offer accepted: ${resource.type}");
+    } catch (e) {
+      debugPrint("Error accepting resource offer: $e");
+      rethrow;
+    }
+  }
+
+  // Offer help for resource request
+  Future<void> offerHelpForRequest(ResourceModel resource) async {
+    if (_isRoomClosed || !_isRoomActive) {
+      throw Exception('Room is not active');
+    }
+
+    try {
+      // Send system message
+      String helpMessage = "$_currentUserName offered to help with ${resource.type} request from ${resource.deviceName}";
+      await _nearbyService.sendMessage("SYSTEM:$helpMessage");
+      _addSystemMessage(helpMessage);
+      
+      notifyListeners();
+      debugPrint("Help offered for resource request: ${resource.type}");
+    } catch (e) {
+      debugPrint("Error offering help: $e");
+      rethrow;
+    }
+  }
+
+  // Cleanup
+  Future<void> cleanup() async {
+    await _nearbyService.cleanup();
+    
+    _roomName = null;
+    _currentUserId = null;
+    _currentUserName = null;
+    _currentUserPhoneNumber = null;
+    _isHost = false;
+    _isRoomActive = false;
+    _isRoomClosed = false;
+    _connectedDevices.clear();
+    _pendingConnections.clear();
+    _messages.clear();
+    _offeredResources.clear();
+    _requestedResources.clear();
+    _discoveredEndpoints.clear();
+    
+    notifyListeners();
+  }
+
+  // Lifecycle observer callback
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycleState = state;
+    debugPrint('[RoomViewModel] App lifecycle changed to: ${state.name}');
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    cleanup();
+    super.dispose();
+  }
+}
