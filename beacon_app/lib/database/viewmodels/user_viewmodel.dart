@@ -15,6 +15,26 @@ class UserViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
+  // Check if user profile is complete
+  bool get isProfileComplete {
+    if (_user == null) return false;
+    return _user!.name.isNotEmpty && 
+           _user!.bloodType.isNotEmpty && 
+           _user!.primaryPhone.isNotEmpty;
+  }
+
+  // Get missing profile fields
+  List<String> get missingFields {
+    List<String> missing = [];
+    if (_user == null) {
+      return ['Complete profile'];
+    }
+    if (_user!.name.isEmpty) missing.add('Name');
+    if (_user!.bloodType.isEmpty) missing.add('Blood Type');
+    if (_user!.primaryPhone.isEmpty) missing.add('Phone Number');
+    return missing;
+  }
+
   Future<void> loadUser() async {
     _isLoading = true;
     _error = null;
