@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../database/viewmodels/user_viewmodel.dart';
-import '../database/viewmodels/device_viewmodel.dart';
-import '../database/viewmodels/message_viewmodel.dart';
-import '../database/viewmodels/resource_viewmodel.dart';
-import '../database/viewmodels/alert_viewmodel.dart';
-import '../database/viewmodels/activity_log_viewmodel.dart';
 import '../database/viewmodels/notification_viewmodel.dart';
-import '../database/models/device_model.dart';
 import '../database/models/notification_model.dart';
+import '../database/models/chat_history_model.dart';
+import '../database/models/saved_resource_model.dart';
+import '../database/models/emergency_alert_model.dart';
+import '../database/models/room_history_model.dart';
+import '../database/repositories/chat_history_repository.dart';
+import '../database/repositories/saved_resource_repository.dart';
+import '../database/repositories/emergency_alert_repository.dart';
+import '../database/repositories/room_history_repository.dart';
 import '../theme/app_theme.dart';
 
 class DebugDatabaseScreen extends StatefulWidget {
@@ -20,20 +22,48 @@ class DebugDatabaseScreen extends StatefulWidget {
 }
 
 class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
+  // Repositories for new tables
+  final ChatHistoryRepository _chatHistoryRepo = ChatHistoryRepository();
+  final SavedResourceRepository _savedResourceRepo = SavedResourceRepository();
+  final EmergencyAlertRepository _emergencyAlertRepo = EmergencyAlertRepository();
+  final RoomHistoryRepository _roomHistoryRepo = RoomHistoryRepository();
+
+  // Data lists
+  List<ChatHistoryModel> _chatHistory = [];
+  List<SavedResourceModel> _savedResources = [];
+  List<EmergencyAlertModel> _emergencyAlerts = [];
+  List<RoomHistoryModel> _roomHistory = [];
+
+  bool _isLoading = true;
+
   @override
   void initState() {
     super.initState();
     _loadAllData();
   }
 
-  void _loadAllData() {
-    context.read<UserViewModel>().loadUser();
-    context.read<DeviceViewModel>().loadDevices();
-    context.read<MessageViewModel>().loadMessages();
-    context.read<ResourceViewModel>().loadResources();
-    context.read<AlertViewModel>().loadAlerts();
-    context.read<ActivityLogViewModel>().loadLogs();
-    context.read<NotificationViewModel>().loadNotifications();
+  Future<void> _loadAllData() async {
+    setState(() => _isLoading = true);
+    
+    try {
+      // Load from ViewModels
+      if (mounted) {
+        context.read<UserViewModel>().loadUser();
+        context.read<NotificationViewModel>().loadNotifications();
+      }
+      
+      // Load from repositories
+      _chatHistory = await _chatHistoryRepo.getAllMessages();
+      _savedResources = await _savedResourceRepo.getAllResources();
+      _emergencyAlerts = await _emergencyAlertRepo.getAllAlerts();
+      _roomHistory = await _roomHistoryRepo.getAllRooms();
+    } catch (e) {
+      debugPrint("Error loading data: $e");
+    }
+    
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
   }
 
   void _showAddTestDataDialog() {
@@ -61,65 +91,91 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
 
   Future<void> _generateTestData() async {
     try {
-      final deviceVM = context.read<DeviceViewModel>();
-      final messageVM = context.read<MessageViewModel>();
-      final resourceVM = context.read<ResourceViewModel>();
-      final alertVM = context.read<AlertViewModel>();
-      final activityVM = context.read<ActivityLogViewModel>();
-
-      await deviceVM.saveDevice(
-        DeviceModel(
-          deviceId: 'test_device_001',
-          deviceName: 'Test Phone 1',
-          lastSeen: DateTime.now().toIso8601String(),
-          signalStrength: -45,
-          status: 'online',
-        ),
-      );
-
-      await deviceVM.saveDevice(
-        DeviceModel(
-          deviceId: 'test_device_002',
-          deviceName: 'Test Tablet',
-          lastSeen: DateTime.now().toIso8601String(),
-          signalStrength: -60,
-          status: 'online',
-        ),
-      );
-
-      await messageVM.sendTextMessage('test_device_001', 'test_device_002', 'Hello from device 1');
-      await messageVM.sendBroadcast('test_device_001', 'Broadcast message to all');
-
-      await resourceVM.requestResource(type: 'Water', quantity: 10);
-      await resourceVM.offerResource(type: 'First Aid Kit', quantity: 2);
-
-      await alertVM.createCriticalAlert(
-        alertType: 'earthquake',
-        message: 'Magnitude 5.2 detected',
-        senderDeviceId: 'test_device_001',
-      );
-
-      await activityVM.logUserAction('test_data_generation', 'Generated test data successfully');
-
       final notificationVM = context.read<NotificationViewModel>();
+
+      // Add test chat history
+      await _chatHistoryRepo.saveMessage(ChatHistoryModel(
+        roomId: 'test_room_001',
+        roomName: 'Emergency Zone A',
+        senderName: 'John Doe',
+        senderPhone: '+1234567890',
+        message: 'Hello everyone, checking in!',
+        messageType: 'text',
+        isOwnMessage: false,
+        timestamp: DateTime.now().subtract(const Duration(hours: 2)),
+      ));
+      
+      await _chatHistoryRepo.saveMessage(ChatHistoryModel(
+        roomId: 'test_room_001',
+        roomName: 'Emergency Zone A',
+        senderName: 'You',
+        message: 'I am safe at the shelter.',
+        messageType: 'text',
+        isOwnMessage: true,
+        timestamp: DateTime.now().subtract(const Duration(hours: 1)),
+      ));
+
+      // Add test saved resources
+      await _savedResourceRepo.saveResource(SavedResourceModel(
+        roomId: 'test_room_001',
+        type: 'offer',
+        category: 'Medical',
+        item: 'First Aid Kit',
+        quantity: 5,
+        description: 'Complete emergency first aid kits',
+        ownerName: 'Jane Smith',
+        ownerPhone: '+0987654321',
+        status: 'active',
+        timestamp: DateTime.now(),
+      ));
+      
+      await _savedResourceRepo.saveResource(SavedResourceModel(
+        roomId: 'test_room_001',
+        type: 'request',
+        category: 'Food',
+        item: 'Water Bottles',
+        quantity: 20,
+        description: 'Need clean drinking water',
+        urgency: 'High',
+        ownerName: 'Bob Wilson',
+        status: 'active',
+        timestamp: DateTime.now(),
+      ));
+
+      // Add test emergency alert
+      await _emergencyAlertRepo.saveAlert(EmergencyAlertModel(
+        alertType: 'sos',
+        message: 'Person trapped in building B, need immediate help!',
+        senderName: 'Emergency Responder',
+        senderPhone: '+1122334455',
+        roomId: 'test_room_001',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 30)),
+      ));
+
+      // Add test room history
+      await _roomHistoryRepo.saveRoomJoin(RoomHistoryModel(
+        roomName: 'Emergency Zone A',
+        hostName: 'City Emergency Services',
+        joinedAt: DateTime.now().subtract(const Duration(days: 1)),
+        leftAt: DateTime.now().subtract(const Duration(hours: 20)),
+        participantCount: 15,
+      ));
+
+      // Add test notifications
       await notificationVM.createNotification(
-        'notif_001',
+        'test_notif_001',
         'Emergency Alert',
         'This is a test emergency notification',
         NotificationType.emergency,
       );
       await notificationVM.createNotification(
-        'notif_002',
-        'Device Connected',
-        'New device connected to the network',
-        NotificationType.device,
-      );
-      await notificationVM.createNotification(
-        'notif_003',
-        'System Info',
-        'System check completed successfully',
+        'test_notif_002',
+        'Resource Available',
+        'New resource offer in your area',
         NotificationType.info,
       );
+
+      await _loadAllData();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -135,13 +191,57 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
     }
   }
 
+  Future<void> _clearAllData() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear All Data'),
+        content: const Text('This will delete all data from all tables. This action cannot be undone. Continue?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete All'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      try {
+        await _chatHistoryRepo.deleteAllMessages();
+        await _savedResourceRepo.deleteAllResources();
+        await _emergencyAlertRepo.deleteAllAlerts();
+        await _roomHistoryRepo.clearAllHistory();
+        
+        await _loadAllData();
+        
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('All data cleared')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error clearing data: $e')),
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.white,
       appBar: AppBar(
         backgroundColor: AppTheme.white,
-        title: const Text('Database Debug', style: TextStyle(color: AppTheme.black)),
+        title: const Text('Database Debug (v6)', style: TextStyle(color: AppTheme.black)),
         elevation: 0,
         iconTheme: const IconThemeData(color: AppTheme.black),
         actions: [
@@ -155,26 +255,31 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
             onPressed: _showAddTestDataDialog,
             tooltip: 'Generate Test Data',
           ),
+          IconButton(
+            icon: const Icon(Icons.delete_forever),
+            onPressed: _clearAllData,
+            tooltip: 'Clear All Data',
+          ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _buildUserSection(),
-          const SizedBox(height: 16),
-          _buildDevicesSection(),
-          const SizedBox(height: 16),
-          _buildMessagesSection(),
-          const SizedBox(height: 16),
-          _buildResourcesSection(),
-          const SizedBox(height: 16),
-          _buildAlertsSection(),
-          const SizedBox(height: 16),
-          _buildActivityLogsSection(),
-          const SizedBox(height: 16),
-          _buildNotificationsSection(),
-        ],
-      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _buildUserSection(),
+                const SizedBox(height: 16),
+                _buildNotificationsSection(),
+                const SizedBox(height: 16),
+                _buildChatHistorySection(),
+                const SizedBox(height: 16),
+                _buildSavedResourcesSection(),
+                const SizedBox(height: 16),
+                _buildEmergencyAlertsSection(),
+                const SizedBox(height: 16),
+                _buildRoomHistorySection(),
+              ],
+            ),
     );
   }
 
@@ -236,231 +341,6 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
     );
   }
 
-  Widget _buildDevicesSection() {
-    return Consumer<DeviceViewModel>(
-      builder: (context, viewModel, child) {
-        return Card(
-          child: ExpansionTile(
-            leading: const Icon(Icons.devices, color: AppTheme.primaryRed),
-            title: Text('Devices (${viewModel.devices.length})'),
-            subtitle: Text('Online: ${viewModel.onlineDevices.length}'),
-            children: [
-              if (viewModel.devices.isEmpty)
-                const ListTile(
-                  title: Text('No devices found'),
-                  subtitle: Text('Use test data generator to add devices'),
-                )
-              else
-                ...viewModel.devices.map((device) {
-                  return ListTile(
-                    leading: Icon(
-                      device.status == 'online' ? Icons.wifi : Icons.wifi_off,
-                      color: device.status == 'online' ? Colors.green : Colors.grey,
-                    ),
-                    title: Text(device.deviceName),
-                    subtitle: Text(
-                      'ID: ${device.deviceId}\n'
-                      'Status: ${device.status}\n'
-                      'Signal: ${device.signalStrength} dBm\n'
-                      'Last Seen: ${_formatTimestamp(device.lastSeen)}',
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete, size: 18),
-                      onPressed: () => viewModel.removeDevice(device.deviceId),
-                    ),
-                  );
-                }),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildMessagesSection() {
-    return Consumer<MessageViewModel>(
-      builder: (context, viewModel, child) {
-        return Card(
-          child: ExpansionTile(
-            leading: const Icon(Icons.message, color: AppTheme.primaryRed),
-            title: Text('Messages (${viewModel.messages.length})'),
-            subtitle: Text('Undelivered: ${viewModel.undeliveredCount}'),
-            children: [
-              if (viewModel.messages.isEmpty)
-                const ListTile(
-                  title: Text('No messages'),
-                  subtitle: Text('Use test data generator to add messages'),
-                )
-              else
-                ...viewModel.messages.take(10).map((message) {
-                  return ListTile(
-                    leading: Icon(
-                      message.isBroadcast ? Icons.campaign : Icons.chat,
-                      color: message.isDelivered ? Colors.green : Colors.orange,
-                    ),
-                    title: Text(
-                      message.message.length > 50
-                          ? '${message.message.substring(0, 50)}...'
-                          : message.message,
-                    ),
-                    subtitle: Text(
-                      'From: ${message.senderDeviceId}\n'
-                      'To: ${message.receiverDeviceId ?? "Broadcast"}\n'
-                      'Type: ${message.messageType} | '
-                      'Status: ${message.isDelivered ? "Delivered" : "Pending"}\n'
-                      'Time: ${_formatTimestamp(message.timestamp)}',
-                    ),
-                    trailing: message.id != null
-                        ? IconButton(
-                            icon: const Icon(Icons.delete, size: 18),
-                            onPressed: () => viewModel.deleteMessage(message.id!),
-                          )
-                        : null,
-                  );
-                }),
-              if (viewModel.messages.length > 10)
-                ListTile(
-                  title: Text('... and ${viewModel.messages.length - 10} more'),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildResourcesSection() {
-    return Consumer<ResourceViewModel>(
-      builder: (context, viewModel, child) {
-        return Card(
-          child: ExpansionTile(
-            leading: const Icon(Icons.inventory, color: AppTheme.primaryRed),
-            title: Text('Resources (${viewModel.resources.length})'),
-            subtitle: Text(
-              'Requested: ${viewModel.requestedResources.length} | '
-              'Offered: ${viewModel.offeredResources.length}',
-            ),
-            children: [
-              if (viewModel.resources.isEmpty)
-                const ListTile(
-                  title: Text('No resources'),
-                  subtitle: Text('Use test data generator to add resources'),
-                )
-              else
-                ...viewModel.resources.map((resource) {
-                  return ListTile(
-                    leading: Icon(
-                      resource.isRequested ? Icons.help_outline : Icons.volunteer_activism,
-                      color: resource.isFulfilled ? Colors.green : AppTheme.primaryRed,
-                    ),
-                    title: Text(resource.type),
-                    subtitle: Text(
-                      'Quantity: ${resource.quantity}\n'
-                      'Status: ${resource.status}\n'
-                      'User ID: ${resource.userId ?? "N/A"}\n'
-                      'Time: ${_formatTimestamp(resource.timestamp)}',
-                    ),
-                    trailing: resource.id != null
-                        ? IconButton(
-                            icon: const Icon(Icons.delete, size: 18),
-                            onPressed: () => viewModel.deleteResource(resource.id!),
-                          )
-                        : null,
-                  );
-                }),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildAlertsSection() {
-    return Consumer<AlertViewModel>(
-      builder: (context, viewModel, child) {
-        return Card(
-          child: ExpansionTile(
-            leading: const Icon(Icons.warning, color: AppTheme.primaryRed),
-            title: Text('Alerts (${viewModel.alerts.length})'),
-            subtitle: Text('Critical: ${viewModel.criticalAlertCount}'),
-            children: [
-              if (viewModel.alerts.isEmpty)
-                const ListTile(
-                  title: Text('No alerts'),
-                  subtitle: Text('Use test data generator to add alerts'),
-                )
-              else
-                ...viewModel.alerts.map((alert) {
-                  return ListTile(
-                    leading: Icon(
-                      Icons.priority_high,
-                      color: alert.isCritical
-                          ? Colors.red
-                          : alert.isHighPriority
-                              ? Colors.orange
-                              : Colors.blue,
-                    ),
-                    title: Text(alert.alertType.toUpperCase()),
-                    subtitle: Text(
-                      'Message: ${alert.message}\n'
-                      'Priority: ${alert.priority}\n'
-                      'From: ${alert.senderDeviceId}\n'
-                      'Time: ${_formatTimestamp(alert.timestamp)}',
-                    ),
-                    trailing: alert.id != null
-                        ? IconButton(
-                            icon: const Icon(Icons.delete, size: 18),
-                            onPressed: () => viewModel.deleteAlert(alert.id!),
-                          )
-                        : null,
-                  );
-                }),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildActivityLogsSection() {
-    return Consumer<ActivityLogViewModel>(
-      builder: (context, viewModel, child) {
-        return Card(
-          child: ExpansionTile(
-            leading: const Icon(Icons.history, color: AppTheme.primaryRed),
-            title: Text('Activity Logs (${viewModel.logs.length})'),
-            children: [
-              if (viewModel.logs.isEmpty)
-                const ListTile(
-                  title: Text('No activity logs'),
-                  subtitle: Text('Activity will be logged automatically'),
-                )
-              else
-                ...viewModel.logs.take(15).map((log) {
-                  return ListTile(
-                    leading: Icon(
-                      _getEventIcon(log.eventType),
-                      size: 20,
-                      color: _getEventColor(log.eventType),
-                    ),
-                    title: Text(log.eventType),
-                    subtitle: Text(
-                      '${log.description}\n'
-                      'Time: ${_formatTimestamp(log.timestamp)}',
-                    ),
-                  );
-                }),
-              if (viewModel.logs.length > 15)
-                ListTile(
-                  title: Text('... and ${viewModel.logs.length - 15} more'),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildNotificationsSection() {
     return Consumer<NotificationViewModel>(
       builder: (context, viewModel, child) {
@@ -513,48 +393,192 @@ class _DebugDatabaseScreenState extends State<DebugDatabaseScreen> {
     );
   }
 
+  Widget _buildChatHistorySection() {
+    return Card(
+      child: ExpansionTile(
+        leading: const Icon(Icons.chat_bubble, color: AppTheme.primaryRed),
+        title: Text('Chat History (${_chatHistory.length})'),
+        subtitle: const Text('Persisted room messages'),
+        children: [
+          if (_chatHistory.isEmpty)
+            const ListTile(
+              title: Text('No chat history'),
+              subtitle: Text('Messages from rooms will be saved here'),
+            )
+          else
+            ..._chatHistory.take(20).map((chat) {
+              return ListTile(
+                leading: Icon(
+                  chat.isOwnMessage ? Icons.arrow_forward : Icons.arrow_back,
+                  color: chat.isOwnMessage ? Colors.blue : Colors.green,
+                ),
+                title: Text(chat.senderName),
+                subtitle: Text(
+                  '${chat.message}\n'
+                  'Room: ${chat.roomName}\n'
+                  'Type: ${chat.messageType}\n'
+                  'Time: ${_formatDateTime(chat.timestamp)}',
+                ),
+              );
+            }),
+          if (_chatHistory.length > 20)
+            ListTile(
+              title: Text('... and ${_chatHistory.length - 20} more'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSavedResourcesSection() {
+    final offers = _savedResources.where((r) => r.type == 'offer').length;
+    final requests = _savedResources.where((r) => r.type == 'request').length;
+
+    return Card(
+      child: ExpansionTile(
+        leading: const Icon(Icons.inventory, color: AppTheme.primaryRed),
+        title: Text('Saved Resources (${_savedResources.length})'),
+        subtitle: Text('Offers: $offers | Requests: $requests'),
+        children: [
+          if (_savedResources.isEmpty)
+            const ListTile(
+              title: Text('No saved resources'),
+              subtitle: Text('Resource offers/requests will be saved here'),
+            )
+          else
+            ..._savedResources.map((resource) {
+              return ListTile(
+                leading: Icon(
+                  resource.type == 'offer' ? Icons.volunteer_activism : Icons.help_outline,
+                  color: resource.type == 'offer' ? Colors.green : Colors.orange,
+                ),
+                title: Text('${resource.category}: ${resource.item}'),
+                subtitle: Text(
+                  'Type: ${resource.type.toUpperCase()}\n'
+                  'Quantity: ${resource.quantity}\n'
+                  'Owner: ${resource.ownerName}\n'
+                  'Status: ${resource.status}\n'
+                  '${resource.urgency != null ? "Urgency: ${resource.urgency}\n" : ""}'
+                  'Time: ${_formatDateTime(resource.timestamp)}',
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmergencyAlertsSection() {
+    final unacknowledged = _emergencyAlerts.where((a) => !a.acknowledged).length;
+
+    return Card(
+      child: ExpansionTile(
+        leading: const Icon(Icons.warning, color: Colors.red),
+        title: Text('Emergency Alerts (${_emergencyAlerts.length})'),
+        subtitle: Text('Unacknowledged: $unacknowledged'),
+        children: [
+          if (_emergencyAlerts.isEmpty)
+            const ListTile(
+              title: Text('No emergency alerts'),
+              subtitle: Text('SOS alerts will be saved here'),
+            )
+          else
+            ..._emergencyAlerts.map((alert) {
+              return ListTile(
+                leading: Icon(
+                  Icons.sos,
+                  color: alert.acknowledged ? Colors.grey : Colors.red,
+                ),
+                title: Text('${alert.alertType.toUpperCase()} from ${alert.senderName}'),
+                subtitle: Text(
+                  '${alert.message}\n'
+                  'Phone: ${alert.senderPhone ?? "N/A"}\n'
+                  'Room: ${alert.roomId ?? "N/A"}\n'
+                  'Acknowledged: ${alert.acknowledged ? "Yes" : "No"}\n'
+                  'Time: ${_formatDateTime(alert.timestamp)}',
+                ),
+                trailing: !alert.acknowledged && alert.id != null
+                    ? IconButton(
+                        icon: const Icon(Icons.check_circle, color: Colors.green),
+                        onPressed: () async {
+                          await _emergencyAlertRepo.acknowledgeAlert(alert.id!);
+                          await _loadAllData();
+                        },
+                        tooltip: 'Acknowledge',
+                      )
+                    : null,
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoomHistorySection() {
+    final favorites = _roomHistory.where((r) => r.isFavorite).length;
+
+    return Card(
+      child: ExpansionTile(
+        leading: const Icon(Icons.meeting_room, color: AppTheme.primaryRed),
+        title: Text('Room History (${_roomHistory.length})'),
+        subtitle: Text('Favorites: $favorites'),
+        children: [
+          if (_roomHistory.isEmpty)
+            const ListTile(
+              title: Text('No room history'),
+              subtitle: Text('Joined rooms will be saved here'),
+            )
+          else
+            ..._roomHistory.map((room) {
+              return ListTile(
+                leading: Icon(
+                  room.isFavorite ? Icons.star : Icons.meeting_room,
+                  color: room.isFavorite ? Colors.amber : Colors.grey,
+                ),
+                title: Text(room.roomName),
+                subtitle: Text(
+                  'Host: ${room.hostName ?? "Unknown"}\n'
+                  'Joined: ${_formatDateTime(room.joinedAt)}\n'
+                  'Left: ${room.leftAt != null ? _formatDateTime(room.leftAt!) : "Still active"}\n'
+                  'Participants: ${room.participantCount ?? "Unknown"}',
+                ),
+                trailing: room.id != null
+                    ? IconButton(
+                        icon: Icon(
+                          room.isFavorite ? Icons.star : Icons.star_border,
+                          color: room.isFavorite ? Colors.amber : Colors.grey,
+                        ),
+                        onPressed: () async {
+                          await _roomHistoryRepo.toggleFavorite(room.id!, !room.isFavorite);
+                          await _loadAllData();
+                        },
+                        tooltip: room.isFavorite ? 'Remove from favorites' : 'Add to favorites',
+                      )
+                    : null,
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
   String _formatTimestamp(String timestamp) {
     try {
       final dt = DateTime.parse(timestamp);
-      final now = DateTime.now();
-      final diff = now.difference(dt);
-
-      if (diff.inMinutes < 1) return 'Just now';
-      if (diff.inHours < 1) return '${diff.inMinutes}m ago';
-      if (diff.inDays < 1) return '${diff.inHours}h ago';
-      return '${diff.inDays}d ago';
+      return _formatDateTime(dt);
     } catch (e) {
       return timestamp;
     }
   }
 
-  IconData _getEventIcon(String eventType) {
-    switch (eventType.toLowerCase()) {
-      case 'user_action':
-        return Icons.touch_app;
-      case 'system_event':
-        return Icons.settings;
-      case 'error':
-        return Icons.error;
-      case 'network':
-        return Icons.wifi;
-      case 'message':
-        return Icons.message;
-      default:
-        return Icons.event;
-    }
-  }
+  String _formatDateTime(DateTime dt) {
+    final now = DateTime.now();
+    final diff = now.difference(dt);
 
-  Color _getEventColor(String eventType) {
-    switch (eventType.toLowerCase()) {
-      case 'error':
-        return Colors.red;
-      case 'network':
-        return Colors.blue;
-      case 'message':
-        return Colors.green;
-      default:
-        return Colors.grey;
-    }
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+    if (diff.inDays < 1) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${dt.day}/${dt.month}/${dt.year}';
   }
 }
