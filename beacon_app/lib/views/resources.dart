@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_theme.dart';
+import 'offer_resource_screen.dart';
+import 'request_resource_screen.dart';
+import 'available_resources_screen.dart';
+import 'requested_resources_screen.dart';
+import 'my_resources_screen.dart';
 
 enum ResourceCategory { medical, shelter, food }
 
@@ -12,39 +18,25 @@ class ResourcesScreen extends StatefulWidget {
 }
 
 class _ResourcesScreenState extends State<ResourcesScreen> {
-  ResourceCategory? selected = ResourceCategory.medical; // default open
-
-  // Demo data (replace with your real models)
-  final _medical = const [
-    ['First Aid Kit', 'Available', '2 km'],
-    ['Insulin (10U)', 'Low', '4 km'],
-    ['Bandages', 'Available', '1.3 km'],
-  ];
-  final _shelter = const [
-    ['Gym Hall A', '20 beds', 'Open'],
-    ['Community Center', '12 beds', 'Full'],
-    ['School Yard', '35 tents', 'Open'],
-  ];
-  final _food = const [
-    ['Bottled Water', '40 packs', '1.5 km'],
-    ['Canned Food', '24 boxes', '3.0 km'],
-    ['Baby Formula', '8 cans', 'Low'],
-  ];
+  ResourceCategory selected = ResourceCategory.medical; // default open
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FB),
+      backgroundColor: AppTheme.white,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
         elevation: 0,
         centerTitle: true,
-        backgroundColor: const Color(0xFFF0FAF6),
+        backgroundColor: AppTheme.primaryRed,
         title: const Text(
-          'Resource Sharing Coordination',
-          style: TextStyle(fontWeight: FontWeight.w600),
+          'Resource Sharing',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: AppTheme.white,
+          ),
         ),
       ),
 
@@ -94,28 +86,151 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                   ),
                   const SizedBox(height: 18),
 
-                  // First Aid quick action card
-                  _FirstAidCard(
-                    onRequest: () {
-                      // TODO: open request flow
-                    },
-                    onOffer: () {
-                      // TODO: open offer flow
-                    },
+                  // Category-specific quick action cards
+                  if (selected == ResourceCategory.medical)
+                    _QuickActionCard(
+                      icon: Icons.monitor_heart,
+                      label: 'Medical Supplies',
+                      description: 'Request or offer medical supplies',
+                      category: 'medical',
+                    ),
+                  if (selected == ResourceCategory.shelter)
+                    _QuickActionCard(
+                      icon: Icons.house_rounded,
+                      label: 'Shelter Space',
+                      description: 'Request or offer shelter space',
+                      category: 'shelter',
+                    ),
+                  if (selected == ResourceCategory.food)
+                    _QuickActionCard(
+                      icon: Icons.restaurant,
+                      label: 'Food & Water',
+                      description: 'Request or offer food and water',
+                      category: 'food',
+                    ),
+                  const SizedBox(height: 18),
+
+                  // View Resources Buttons
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const AvailableResourcesScreen(),
+                              ),
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.info,
+                            foregroundColor: AppTheme.white,
+                            padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                            ),
+                            elevation: 0,
+                          ),
+                          icon: const Icon(Icons.inventory_2, size: 20),
+                          label: const Text(
+                            'Available',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppTheme.spaceMd),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const RequestedResourcesScreen(),
+                              ),
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.warning,
+                            foregroundColor: AppTheme.white,
+                            padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                            ),
+                            elevation: 0,
+                          ),
+                          icon: const Icon(Icons.help_outline, size: 20),
+                          label: const Text(
+                            'Requests',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+
+                  const SizedBox(height: AppTheme.spaceMd),
+
+                  // My Resources Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const MyResourcesScreen(),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryRed,
+                        foregroundColor: AppTheme.white,
+                        padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                        ),
+                        elevation: 2,
+                      ),
+                      icon: const Icon(Icons.person, size: 20),
+                      label: const Text(
+                        'My Resources',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                    ),
+                  ),
+
                   const SizedBox(height: 18),
 
-                  // Table for selected category
-                  if (selected != null) _buildTable(theme),
-                  const SizedBox(height: 18),
-
-                  // Voice hint
-                  Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(Icons.info_outline, size: 16, color: Colors.black38),
-                        SizedBox(width: 6),
+                  // Info text
+                  Container(
+                    padding: const EdgeInsets.all(AppTheme.spaceMd),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryRed.withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                      border: Border.all(
+                        color: AppTheme.primaryRed.withOpacity(0.2),
+                      ),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          color: AppTheme.primaryRed,
+                          size: 20,
+                        ),
+                        SizedBox(width: AppTheme.spaceMd),
+                        Expanded(
+                          child: Text(
+                            'Join an active room to share resources with nearby participants.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -126,48 +241,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         ),
       ),
       bottomNavigationBar: const BottomNavBar(currentIndex: 1),
-    );
-  }
-
-  // Build table for selected category
-  Widget _buildTable(ThemeData theme) {
-    late final List<List<String>> rows;
-    late final List<String> headers;
-
-    switch (selected) {
-      case ResourceCategory.medical:
-        rows = _medical;
-        headers = const ['Item', 'Status', 'Distance'];
-        break;
-      case ResourceCategory.shelter:
-        rows = _shelter;
-        headers = const ['Location', 'Capacity', 'State'];
-        break;
-      case ResourceCategory.food:
-        rows = _food;
-        headers = const ['Item', 'Qty', 'Distance'];
-        break;
-      default:
-        rows = const [];
-        headers = const [];
-    }
-
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: DataTable(
-          headingTextStyle: const TextStyle(fontWeight: FontWeight.w700),
-          columns: [for (final h in headers) DataColumn(label: Text(h))],
-          rows: [
-            for (final r in rows) DataRow(cells: [for (final c in r) DataCell(Text(c))]),
-          ],
-          columnSpacing: 24,
-          dividerThickness: .6,
-        ),
-      ),
     );
   }
 }
@@ -189,32 +262,40 @@ class _CategoryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected ? const Color(0xFFEBF7F1) : Colors.white;
-    final border = selected ? const Color(0xFF3CCB7F) : const Color(0x11000000);
+    final bg = selected ? AppTheme.primaryRed.withOpacity(0.1) : AppTheme.white;
+    final border = selected ? AppTheme.primaryRed : AppTheme.lightGray;
+    final iconColor = selected ? AppTheme.primaryRed : AppTheme.textSecondary;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
       child: Ink(
         height: 70,
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: border, width: 1),
-          boxShadow: const [
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          border: Border.all(color: border, width: 1.5),
+          boxShadow: [
             BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             )
           ],
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: Colors.black87),
+            Icon(icon, color: iconColor, size: 28),
             const SizedBox(height: 4),
-            Text(label, style: const TextStyle(fontSize: 12)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                color: selected ? AppTheme.primaryRed : AppTheme.textSecondary,
+              ),
+            ),
           ],
         ),
       ),
@@ -222,72 +303,120 @@ class _CategoryButton extends StatelessWidget {
   }
 }
 
-class _FirstAidCard extends StatelessWidget {
-  final VoidCallback onRequest;
-  final VoidCallback onOffer;
+class _QuickActionCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String description;
+  final String category;
 
-  const _FirstAidCard({
-    required this.onRequest,
-    required this.onOffer,
+  const _QuickActionCard({
+    required this.icon,
+    required this.label,
+    required this.description,
+    required this.category,
   });
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 2,
+      color: AppTheme.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
+        padding: const EdgeInsets.all(AppTheme.spaceLg),
+        child: Column(
           children: [
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F4FF),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              padding: const EdgeInsets.all(10),
-              child: const Icon(Icons.medical_services_rounded, size: 28),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'First aid kit',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ),
-            // Request
-            SizedBox(
-              height: 36,
-              child: ElevatedButton(
-                onPressed: onRequest,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF34C759),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+            Row(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryRed.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                child: const Text('Request'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            // Offer
-            SizedBox(
-              height: 36,
-              child: ElevatedButton(
-                onPressed: onOffer,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF884A),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                  padding: const EdgeInsets.all(AppTheme.spaceMd),
+                  child: Icon(
+                    icon,
+                    size: 32,
+                    color: AppTheme.primaryRed,
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
-                child: const Text('Offer'),
-              ),
+                const SizedBox(width: AppTheme.spaceMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.spaceMd),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => RequestResourceScreen(category: category),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.success,
+                      foregroundColor: AppTheme.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
+                      elevation: 0,
+                    ),
+                    child: const Text('Request', style: TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                ),
+                const SizedBox(width: AppTheme.spaceSm),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => OfferResourceScreen(category: category),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.warning,
+                      foregroundColor: AppTheme.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
+                      elevation: 0,
+                    ),
+                    child: const Text('Offer', style: TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
