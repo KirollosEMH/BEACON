@@ -21,7 +21,7 @@ class AppDatabase {
     
     return await openDatabase(
       dbPath,
-      version: 7,
+      version: 4,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onConfigure: _onConfigure,
@@ -200,90 +200,6 @@ class AppDatabase {
 
       print('[DB] Foreign key constraints added successfully');
     }
-
-    if (oldVersion < 5) {
-      print('[DB] Creating group chat tables (v4 -> v5)...');
-      const textType = 'TEXT NOT NULL';
-      const textTypeNullable = 'TEXT';
-      // chat_rooms
-      await db.execute('''
-        CREATE TABLE IF NOT EXISTS chat_rooms (
-          id TEXT PRIMARY KEY,
-          name $textType,
-          hostDeviceId $textType,
-          createdAt $textType,
-          status $textType
-        )
-      ''');
-      // group_messages
-      await db.execute('''
-        CREATE TABLE IF NOT EXISTS group_messages (
-          id TEXT PRIMARY KEY,
-          roomId $textType,
-          senderDeviceId $textType,
-          senderName $textType,
-          body $textType,
-          timestamp $textType,
-          status $textType,
-          FOREIGN KEY (roomId) REFERENCES chat_rooms (id) ON DELETE CASCADE
-        )
-      ''');
-      // peers (profiles exchanged)
-      await db.execute('''
-        CREATE TABLE IF NOT EXISTS peers (
-          deviceId TEXT PRIMARY KEY,
-          displayName $textType,
-          bloodType $textTypeNullable,
-          primaryPhone $textTypeNullable,
-          lastSeen $textType
-        )
-      ''');
-      print('[DB] Group chat tables created');
-    }
-
-    if (oldVersion < 6) {
-      print('[DB] Recreating group_messages table without senderDeviceId FK (v5 -> v6)...');
-      const textType = 'TEXT NOT NULL';
-      
-      // Backup existing messages
-      final messages = await db.query('group_messages');
-      
-      // Drop and recreate table without senderDeviceId FK
-      await db.execute('DROP TABLE IF EXISTS group_messages');
-      await db.execute('''
-        CREATE TABLE group_messages (
-          id TEXT PRIMARY KEY,
-          roomId $textType,
-          senderDeviceId $textType,
-          senderName $textType,
-          body $textType,
-          timestamp $textType,
-          status $textType,
-          FOREIGN KEY (roomId) REFERENCES chat_rooms (id) ON DELETE CASCADE
-        )
-      ''');
-      
-      // Restore messages
-      for (var message in messages) {
-        try {
-          await db.insert('group_messages', message, conflictAlgorithm: ConflictAlgorithm.ignore);
-        } catch (e) {
-          print('[DB] Skipped message ${message['id']} - constraint violation: $e');
-        }
-      }
-      
-      print('[DB] group_messages table recreated successfully');
-    }
-    
-    if (oldVersion < 7) {
-      print('[DB] Adding isHost column to chat_rooms (v6 -> v7)...');
-      const integerType = 'INTEGER NOT NULL';
-      
-      // Add isHost column with default value 0 (false)
-      await db.execute('ALTER TABLE chat_rooms ADD COLUMN isHost $integerType DEFAULT 0');
-      
-      print('[DB] isHost column added successfully');
-    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -291,7 +207,7 @@ class AppDatabase {
     const textType = 'TEXT NOT NULL';
     const integerType = 'INTEGER NOT NULL';
     const textTypeNullable = 'TEXT';
-    // Removed unused integerType / integerTypeNullable constants to satisfy lints
+    const integerTypeNullable = 'INTEGER';
 
     await db.execute('''
       CREATE TABLE users (
@@ -378,41 +294,6 @@ class AppDatabase {
         timestamp $textType,
         type $textType,
         isRead $integerType DEFAULT 0
-      )
-    ''');
-
-    // group chat tables
-    await db.execute('''
-      CREATE TABLE chat_rooms (
-        id TEXT PRIMARY KEY,
-        name $textType,
-        hostDeviceId $textType,
-        createdAt $textType,
-        status $textType,
-        isHost $integerType DEFAULT 0
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE group_messages (
-        id TEXT PRIMARY KEY,
-        roomId $textType,
-        senderDeviceId $textType,
-        senderName $textType,
-        body $textType,
-        timestamp $textType,
-        status $textType,
-        FOREIGN KEY (roomId) REFERENCES chat_rooms (id) ON DELETE CASCADE
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE peers (
-        deviceId TEXT PRIMARY KEY,
-        displayName $textType,
-        bloodType $textTypeNullable,
-        primaryPhone $textTypeNullable,
-        lastSeen $textType
       )
     ''');
 

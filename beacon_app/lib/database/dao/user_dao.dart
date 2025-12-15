@@ -1,3 +1,4 @@
+import 'package:sqflite_sqlcipher/sqflite.dart';
 import '../app_database.dart';
 import '../models/user_model.dart';
 
