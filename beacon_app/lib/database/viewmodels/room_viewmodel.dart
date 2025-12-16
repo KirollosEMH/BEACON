@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:nearby_connections/nearby_connections.dart';
@@ -18,19 +19,40 @@ import 'notification_viewmodel.dart';
 
 
 class ChatMessage {
+  final String id; // Unique message ID
   final String senderId;
   final String senderName;
   final String message;
   final DateTime timestamp;
   final bool isSent; // true if sent by current user
+  final String type; // 'text', 'voice', 'image', 'emergency', 'system'
+  final String? audioPath; // path to audio file for voice messages
+  final int? audioDuration; // duration in seconds for voice messages
+  final Uint8List? audioData; // audio bytes for transmission
+  final String? imagePath; // path to image file for image messages
+  final Uint8List? imageData; // image bytes for transmission
+  String? transcript; // Transcript of voice message (mutable for updates)
 
   ChatMessage({
+    String? id,
     required this.senderId,
     required this.senderName,
     required this.message,
     required this.timestamp,
     required this.isSent,
-  });
+    this.type = 'text',
+    this.audioPath,
+    this.audioDuration,
+    this.audioData,
+    this.imagePath,
+    this.imageData,
+    this.transcript,
+  }) : id = id ?? '${timestamp.millisecondsSinceEpoch}_$senderId';
+
+  bool get isVoiceMessage => type == 'voice';
+  bool get isTextMessage => type == 'text';
+  bool get isImageMessage => type == 'image';
+  bool get isSystemMessage => type == 'system' || senderId == 'system';
 }
 
 class ConnectedDevice {
@@ -349,6 +371,120 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       
+      // Check if it's a voice message
+      if (messageText.startsWith("VOICE:")) {
+        String voiceJson = messageText.substring(6);
+        Map<String, dynamic> voiceData = json.decode(voiceJson);
+        String senderId = voiceData['senderId'] ?? '';
+        String senderName = voiceData['senderName'] ?? 'Unknown';
+        int audioDuration = voiceData['audioDuration'] ?? 0;
+        String audioBase64 = voiceData['audioData'] ?? '';
+        
+        // Decode audio data
+        Uint8List audioBytes = base64Decode(audioBase64);
+        
+        // Create voice message
+        ChatMessage voiceMessage = ChatMessage(
+          senderId: senderId,
+          senderName: senderName,
+          message: '[Voice Message]',
+          timestamp: DateTime.parse(voiceData['timestamp'] ?? DateTime.now().toIso8601String()),
+          isSent: false,
+          type: 'voice',
+          audioDuration: audioDuration,
+          audioData: audioBytes,
+        );
+        
+        _messages.add(voiceMessage);
+        
+        // Save to chat history
+        if (_roomName != null) {
+          final chatHistory = ChatHistoryModel(
+            roomId: _currentUserId!,
+            roomName: _roomName!,
+            senderName: senderName,
+            message: '[Voice Message - ${audioDuration}s]',
+            messageType: 'voice',
+            isOwnMessage: false,
+            timestamp: voiceMessage.timestamp,
+          );
+          await _chatHistoryRepository.saveMessage(chatHistory);
+        }
+        
+        // Show notification if app is not active
+        if (!isAppActive) {
+          await _notificationService.showMessageNotification(
+            senderName: senderName,
+            message: '🎤 Voice message',
+            roomName: _roomName ?? 'Room',
+          );
+        }
+        
+        // If host, broadcast to other participants
+        if (_isHost) {
+          _broadcastMessageToOthers(endpointId, bytes);
+        }
+        
+        notifyListeners();
+        return;
+      }
+      
+      // Check if it's an image message
+      if (messageText.startsWith("IMAGE:")) {
+        String imageJson = messageText.substring(6);
+        Map<String, dynamic> imageData = json.decode(imageJson);
+        String senderId = imageData['senderId'] ?? '';
+        String senderName = imageData['senderName'] ?? 'Unknown';
+        String imageBase64 = imageData['imageData'] ?? '';
+        
+        // Decode image data
+        Uint8List imageBytes = base64Decode(imageBase64);
+        
+        // Create image message
+        ChatMessage imageMessage = ChatMessage(
+          senderId: senderId,
+          senderName: senderName,
+          message: '[Image]',
+          timestamp: DateTime.parse(imageData['timestamp'] ?? DateTime.now().toIso8601String()),
+          isSent: false,
+          type: 'image',
+          imageData: imageBytes,
+        );
+        
+        _messages.add(imageMessage);
+        
+        // Save to chat history
+        if (_roomName != null) {
+          final chatHistory = ChatHistoryModel(
+            roomId: _currentUserId!,
+            roomName: _roomName!,
+            senderName: senderName,
+            message: '[Image]',
+            messageType: 'image',
+            isOwnMessage: false,
+            timestamp: imageMessage.timestamp,
+          );
+          await _chatHistoryRepository.saveMessage(chatHistory);
+        }
+        
+        // Show notification if app is not active
+        if (!isAppActive) {
+          await _notificationService.showMessageNotification(
+            senderName: senderName,
+            message: '📷 Image',
+            roomName: _roomName ?? 'Room',
+          );
+        }
+        
+        // If host, broadcast to other participants
+        if (_isHost) {
+          _broadcastMessageToOthers(endpointId, bytes);
+        }
+        
+        notifyListeners();
+        return;
+      }
+      
       // Check if it's a system message
       if (messageText.startsWith("SYSTEM:")) {
         String systemMsg = messageText.substring(7);
@@ -602,6 +738,136 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await _nearbyService.sendMessage(messageJson);
     } catch (e) {
       debugPrint("Error sending message: $e");
+    }
+  }
+
+  // Send voice message
+  Future<void> sendVoiceMessage(String audioPath, int durationSeconds) async {
+    if (_isRoomClosed) return;
+
+    try {
+      // Read audio file as bytes
+      final file = File(audioPath);
+      if (!await file.exists()) {
+        debugPrint("Error: Audio file not found at $audioPath");
+        return;
+      }
+      
+      final audioBytes = await file.readAsBytes();
+      final timestamp = DateTime.now();
+      
+      // Create voice message
+      ChatMessage message = ChatMessage(
+        senderId: _currentUserId!,
+        senderName: _currentUserName!,
+        message: '[Voice Message]',
+        timestamp: timestamp,
+        isSent: true,
+        type: 'voice',
+        audioPath: audioPath,
+        audioDuration: durationSeconds,
+        audioData: audioBytes,
+      );
+
+      _messages.add(message);
+      notifyListeners();
+
+      // Save to chat history
+      if (_roomName != null) {
+        final chatHistory = ChatHistoryModel(
+          roomId: _currentUserId!,
+          roomName: _roomName!,
+          senderName: message.senderName,
+          senderPhone: _currentUserPhoneNumber,
+          message: '[Voice Message - ${durationSeconds}s]',
+          messageType: 'voice',
+          isOwnMessage: true,
+          timestamp: message.timestamp,
+        );
+        await _chatHistoryRepository.saveMessage(chatHistory);
+        debugPrint("[DB] Voice message saved to chat history");
+      }
+
+      // Prepare voice message payload with base64 encoded audio
+      Map<String, dynamic> messageData = {
+        'type': 'voice',
+        'senderId': message.senderId,
+        'senderName': message.senderName,
+        'message': '[Voice Message]',
+        'timestamp': message.timestamp.toIso8601String(),
+        'audioDuration': durationSeconds,
+        'audioData': base64Encode(audioBytes),
+      };
+
+      String messageJson = json.encode(messageData);
+      await _nearbyService.sendMessage("VOICE:$messageJson");
+      debugPrint("Voice message sent: ${durationSeconds}s");
+    } catch (e) {
+      debugPrint("Error sending voice message: $e");
+    }
+  }
+
+  // Send image message
+  Future<void> sendImageMessage(String imagePath) async {
+    if (_isRoomClosed) return;
+
+    try {
+      // Read image file as bytes
+      final file = File(imagePath);
+      if (!await file.exists()) {
+        debugPrint("Error: Image file not found at $imagePath");
+        return;
+      }
+      
+      final imageBytes = await file.readAsBytes();
+      final timestamp = DateTime.now();
+      
+      // Create image message
+      ChatMessage message = ChatMessage(
+        senderId: _currentUserId!,
+        senderName: _currentUserName!,
+        message: '[Image]',
+        timestamp: timestamp,
+        isSent: true,
+        type: 'image',
+        imagePath: imagePath,
+        imageData: imageBytes,
+      );
+
+      _messages.add(message);
+      notifyListeners();
+
+      // Save to chat history
+      if (_roomName != null) {
+        final chatHistory = ChatHistoryModel(
+          roomId: _currentUserId!,
+          roomName: _roomName!,
+          senderName: message.senderName,
+          senderPhone: _currentUserPhoneNumber,
+          message: '[Image]',
+          messageType: 'image',
+          isOwnMessage: true,
+          timestamp: message.timestamp,
+        );
+        await _chatHistoryRepository.saveMessage(chatHistory);
+        debugPrint("[DB] Image message saved to chat history");
+      }
+
+      // Prepare image message payload with base64 encoded image
+      Map<String, dynamic> messageData = {
+        'type': 'image',
+        'senderId': message.senderId,
+        'senderName': message.senderName,
+        'message': '[Image]',
+        'timestamp': message.timestamp.toIso8601String(),
+        'imageData': base64Encode(imageBytes),
+      };
+
+      String messageJson = json.encode(messageData);
+      await _nearbyService.sendMessage("IMAGE:$messageJson");
+      debugPrint("Image message sent: ${imageBytes.length} bytes");
+    } catch (e) {
+      debugPrint("Error sending image message: $e");
     }
   }
 

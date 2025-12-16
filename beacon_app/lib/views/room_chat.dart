@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:nearby_connections/nearby_connections.dart';
+import 'package:image_picker/image_picker.dart';
 import '../theme/app_theme.dart';
 import '../database/viewmodels/room_viewmodel.dart';
+import '../widgets/voice_message_bubble.dart';
+import '../widgets/image_message_bubble.dart';
+import '../services/voice_message_service.dart';
 
 class RoomChatScreen extends StatefulWidget {
   const RoomChatScreen({super.key});
@@ -14,6 +18,15 @@ class RoomChatScreen extends StatefulWidget {
 class _RoomChatScreenState extends State<RoomChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final VoiceMessageService _voiceService = VoiceMessageService();
+  final ImagePicker _imagePicker = ImagePicker();
+  bool _isRecording = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _voiceService.initialize();
+  }
 
   @override
   void dispose() {
@@ -41,6 +54,126 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
 
     // Scroll to bottom after sending message
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+  }
+
+  Future<void> _pickAndSendImage(ImageSource source) async {
+    try {
+      final XFile? pickedFile = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 70, // Compress image to reduce size
+        maxWidth: 1024,
+        maxHeight: 1024,
+      );
+      
+      if (pickedFile != null) {
+        final roomViewModel = context.read<RoomViewModel>();
+        await roomViewModel.sendImageMessage(pickedFile.path);
+        
+        // Scroll to bottom after sending
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+      }
+    } catch (e) {
+      debugPrint('[RoomChat] Error picking image: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to pick image'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showImagePickerOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(AppTheme.spaceLg),
+        decoration: const BoxDecoration(
+          color: AppTheme.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTheme.lightGray,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+            const Text(
+              'Send Image',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildImageOption(
+                  icon: Icons.camera_alt,
+                  label: 'Camera',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _pickAndSendImage(ImageSource.camera);
+                  },
+                ),
+                _buildImageOption(
+                  icon: Icons.photo_library,
+                  label: 'Gallery',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _pickAndSendImage(ImageSource.gallery);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageOption({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: AppTheme.primaryRed.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon, color: AppTheme.primaryRed, size: 28),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 14,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _leaveRoom() async {
@@ -453,57 +586,112 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
                       ),
                     ],
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _messageController,
-                          enabled: !roomViewModel.isRoomClosed,
-                          decoration: InputDecoration(
-                            hintText: roomViewModel.isRoomClosed
-                                ? 'Room closed'
-                                : 'Type a message...',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(25),
-                              borderSide: const BorderSide(color: AppTheme.lightGray),
+                  child: _isRecording
+                      ? VoiceRecorderWidget(
+                          onRecordingComplete: (path, duration) async {
+                            setState(() => _isRecording = false);
+                            final roomVM = context.read<RoomViewModel>();
+                            await roomVM.sendVoiceMessage(path, duration);
+                            WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+                          },
+                          onCancel: () {
+                            setState(() => _isRecording = false);
+                          },
+                        )
+                      : Row(
+                          children: [
+                            // Voice message button
+                            Container(
+                              decoration: BoxDecoration(
+                                color: roomViewModel.isRoomClosed
+                                    ? AppTheme.mediumGray.withOpacity(0.5)
+                                    : AppTheme.primaryRed.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  Icons.mic,
+                                  color: roomViewModel.isRoomClosed
+                                      ? AppTheme.mediumGray
+                                      : AppTheme.primaryRed,
+                                ),
+                                onPressed: roomViewModel.isRoomClosed
+                                    ? null
+                                    : () => setState(() => _isRecording = true),
+                                tooltip: 'Send voice message',
+                              ),
                             ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(25),
-                              borderSide: const BorderSide(color: AppTheme.lightGray),
+                            // Image message button
+                            Container(
+                              decoration: BoxDecoration(
+                                color: roomViewModel.isRoomClosed
+                                    ? AppTheme.mediumGray.withOpacity(0.5)
+                                    : AppTheme.primaryRed.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  Icons.image,
+                                  color: roomViewModel.isRoomClosed
+                                      ? AppTheme.mediumGray
+                                      : AppTheme.primaryRed,
+                                ),
+                                onPressed: roomViewModel.isRoomClosed
+                                    ? null
+                                    : _showImagePickerOptions,
+                                tooltip: 'Send image',
+                              ),
                             ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(25),
-                              borderSide: const BorderSide(color: AppTheme.primaryRed),
+                            const SizedBox(width: AppTheme.spaceSm),
+                            Expanded(
+                              child: TextField(
+                                controller: _messageController,
+                                enabled: !roomViewModel.isRoomClosed,
+                                decoration: InputDecoration(
+                                  hintText: roomViewModel.isRoomClosed
+                                      ? 'Room closed'
+                                      : 'Type a message...',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(25),
+                                    borderSide: const BorderSide(color: AppTheme.lightGray),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(25),
+                                    borderSide: const BorderSide(color: AppTheme.lightGray),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(25),
+                                    borderSide: const BorderSide(color: AppTheme.primaryRed),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: AppTheme.spaceLg,
+                                    vertical: AppTheme.spaceMd,
+                                  ),
+                                  filled: true,
+                                  fillColor: roomViewModel.isRoomClosed
+                                      ? AppTheme.veryLightGray
+                                      : AppTheme.white,
+                                ),
+                                maxLines: null,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => _sendMessage(),
+                              ),
                             ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: AppTheme.spaceLg,
-                              vertical: AppTheme.spaceMd,
+                            const SizedBox(width: AppTheme.spaceSm),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: roomViewModel.isRoomClosed
+                                    ? AppTheme.mediumGray
+                                    : AppTheme.primaryRed,
+                                shape: BoxShape.circle,
+                              ),
+                              child: IconButton(
+                                icon: const Icon(Icons.send, color: AppTheme.white),
+                                onPressed: roomViewModel.isRoomClosed ? null : _sendMessage,
+                              ),
                             ),
-                            filled: true,
-                            fillColor: roomViewModel.isRoomClosed
-                                ? AppTheme.veryLightGray
-                                : AppTheme.white,
-                          ),
-                          maxLines: null,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _sendMessage(),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: AppTheme.spaceMd),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: roomViewModel.isRoomClosed
-                              ? AppTheme.mediumGray
-                              : AppTheme.primaryRed,
-                          shape: BoxShape.circle,
-                        ),
-                        child: IconButton(
-                          icon: const Icon(Icons.send, color: AppTheme.white),
-                          onPressed: roomViewModel.isRoomClosed ? null : _sendMessage,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ],
             ),
@@ -516,7 +704,7 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
   }
 
   Widget _buildMessageBubble(ChatMessage message) {
-    final isSystem = message.senderId == 'system';
+    final isSystem = message.senderId == 'system' || message.isSystemMessage;
     
     if (isSystem) {
       return Center(
@@ -539,6 +727,99 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
             ),
             textAlign: TextAlign.center,
           ),
+        ),
+      );
+    }
+
+    // Check if it's a voice message
+    if (message.isVoiceMessage) {
+      return Align(
+        alignment: message.isSent ? Alignment.centerRight : Alignment.centerLeft,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.75,
+                minWidth: 200,
+              ),
+              child: Column(
+                crossAxisAlignment:
+                    message.isSent ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                children: [
+                  if (!message.isSent)
+                    Padding(
+                      padding: const EdgeInsets.only(left: AppTheme.spaceSm, bottom: 4),
+                      child: Text(
+                        message.senderName,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  VoiceMessageBubble(message: message),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 4),
+                    child: Text(
+                      _formatTime(message.timestamp),
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    // Check if it's an image message
+    if (message.isImageMessage) {
+      return Align(
+        alignment: message.isSent ? Alignment.centerRight : Alignment.centerLeft,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.75,
+              ),
+              child: Column(
+                crossAxisAlignment:
+                    message.isSent ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                children: [
+                  if (!message.isSent)
+                    Padding(
+                      padding: const EdgeInsets.only(left: AppTheme.spaceSm, bottom: 4),
+                      child: Text(
+                        message.senderName,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ImageMessageBubble(message: message),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 4),
+                    child: Text(
+                      _formatTime(message.timestamp),
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       );
     }
@@ -595,14 +876,29 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    _formatTime(message.timestamp),
-                    style: TextStyle(
-                      color: message.isSent
-                          ? AppTheme.white.withOpacity(0.7)
-                          : AppTheme.textSecondary,
-                      fontSize: 11,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _formatTime(message.timestamp),
+                        style: TextStyle(
+                          color: message.isSent
+                              ? AppTheme.white.withOpacity(0.7)
+                              : AppTheme.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Text-to-Speech button
+                      TextToSpeechButton(
+                        text: message.message,
+                        messageId: message.id,
+                        iconColor: message.isSent ? AppTheme.white : AppTheme.primaryRed,
+                        backgroundColor: message.isSent 
+                            ? AppTheme.white.withOpacity(0.2) 
+                            : AppTheme.primaryRed.withOpacity(0.1),
+                      ),
+                    ],
                   ),
                 ],
               ),

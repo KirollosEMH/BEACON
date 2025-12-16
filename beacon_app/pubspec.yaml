@@ -59,6 +59,19 @@ dependencies:
   # Speech to Text for voice commands
   speech_to_text: ^7.0.0
   
+  # Voice Messages - Audio Recording and Playback
+  audio_waveforms: ^1.2.0
+  audioplayers: ^6.1.0
+  
+  # Text to Speech for reading messages aloud
+  flutter_tts: ^4.0.2
+  
+  # Share functionality for images
+  share_plus: ^10.1.4
+  
+  # Save images to gallery
+  gal: ^2.3.0
+  
   # Notifications
   # flutter_local_notifications: ^17.2.3
 

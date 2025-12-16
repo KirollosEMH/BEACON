@@ -1,5 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../database/viewmodels/user_viewmodel.dart';
@@ -16,10 +20,15 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   
   static const int _initialContactsToShow = 2;
+  final ImagePicker _imagePicker = ImagePicker();
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  String? _profilePicturePath;
+  static const String _profilePicKey = 'user_profile_picture';
 
   @override
   void initState() {
     super.initState();
+    _loadProfilePicture();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final viewModel = Provider.of<UserViewModel>(context, listen: false);
       await viewModel.loadUser();
@@ -28,6 +37,175 @@ class _ProfilePageState extends State<ProfilePage> {
         await viewModel.createUser('Guest User', 'O+', '');
       }
     });
+  }
+
+  Future<void> _loadProfilePicture() async {
+    try {
+      final path = await _storage.read(key: _profilePicKey);
+      if (path != null && await File(path).exists()) {
+        setState(() => _profilePicturePath = path);
+      }
+    } catch (e) {
+      debugPrint('[Profile] Error loading profile picture: $e');
+    }
+  }
+
+  Future<void> _pickProfilePicture(ImageSource source) async {
+    try {
+      final XFile? pickedFile = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 80,
+        maxWidth: 512,
+        maxHeight: 512,
+      );
+      
+      if (pickedFile != null) {
+        // Save to app documents directory
+        final appDir = await getApplicationDocumentsDirectory();
+        final profileDir = Directory('${appDir.path}/profile');
+        if (!await profileDir.exists()) {
+          await profileDir.create(recursive: true);
+        }
+        
+        final newPath = '${profileDir.path}/profile_picture.jpg';
+        
+        // Copy the file to permanent location
+        await File(pickedFile.path).copy(newPath);
+        
+        // Save path to secure storage
+        await _storage.write(key: _profilePicKey, value: newPath);
+        
+        setState(() => _profilePicturePath = newPath);
+        
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Profile picture updated'),
+              backgroundColor: AppTheme.success,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[Profile] Error picking profile picture: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to update profile picture'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showProfilePictureOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(AppTheme.spaceLg),
+        decoration: const BoxDecoration(
+          color: AppTheme.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTheme.lightGray,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+            const Text(
+              'Profile Picture',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildPictureOption(
+                  icon: Icons.camera_alt,
+                  label: 'Camera',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _pickProfilePicture(ImageSource.camera);
+                  },
+                ),
+                _buildPictureOption(
+                  icon: Icons.photo_library,
+                  label: 'Gallery',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _pickProfilePicture(ImageSource.gallery);
+                  },
+                ),
+                if (_profilePicturePath != null)
+                  _buildPictureOption(
+                    icon: Icons.delete,
+                    label: 'Remove',
+                    isDestructive: true,
+                    onTap: () async {
+                      Navigator.pop(context);
+                      await _storage.delete(key: _profilePicKey);
+                      setState(() => _profilePicturePath = null);
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPictureOption({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool isDestructive = false,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: isDestructive 
+                  ? AppTheme.error.withOpacity(0.1) 
+                  : AppTheme.primaryRed.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              icon, 
+              color: isDestructive ? AppTheme.error : AppTheme.primaryRed, 
+              size: 28,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: isDestructive ? AppTheme.error : AppTheme.textSecondary,
+              fontSize: 14,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
 
@@ -450,32 +628,48 @@ class _ProfilePageState extends State<ProfilePage> {
                   height: 100,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppTheme.primaryRed, width: 1),
+                    border: Border.all(color: AppTheme.primaryRed, width: 2),
+                    color: AppTheme.veryLightGray,
                   ),
-                  child: Icon(
-                    Icons.person,
-                    size: 60,
-                    color: AppTheme.primaryRed
-                  ),
+                  child: _profilePicturePath != null
+                      ? ClipOval(
+                          child: Image.file(
+                            File(_profilePicturePath!),
+                            fit: BoxFit.cover,
+                            width: 100,
+                            height: 100,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const Icon(
+                                Icons.person,
+                                size: 60,
+                                color: AppTheme.primaryRed,
+                              );
+                            },
+                          ),
+                        )
+                      : const Icon(
+                          Icons.person,
+                          size: 60,
+                          color: AppTheme.primaryRed,
+                        ),
                 ),
-                if (onEdit != null)
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryRed,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.white, width: 2),
-                      ),
-                      child: const Icon(
-                        Icons.edit,
-                        size: 16,
-                        color: AppTheme.white,
-                      ),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryRed,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppTheme.white, width: 2),
+                    ),
+                    child: Icon(
+                      _profilePicturePath != null ? Icons.edit : Icons.camera_alt,
+                      size: 16,
+                      color: AppTheme.white,
                     ),
                   ),
+                ),
               ],
             ),
           ),
@@ -652,12 +846,7 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               // Profile Picture
               _buildUserProfileSection(
-                onEdit: () {
-                  // TODO: Implement profile picture upload
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Edit profile picture')),
-                  );
-                },
+                onEdit: _showProfilePictureOptions,
               ),
               // Your Info Section
               const Text(
