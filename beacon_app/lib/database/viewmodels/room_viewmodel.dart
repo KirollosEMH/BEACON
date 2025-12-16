@@ -1257,6 +1257,9 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  // Track if disposed
+  bool _isDisposed = false;
+
   // Cleanup
   Future<void> cleanup() async {
     await _nearbyService.cleanup();
@@ -1275,7 +1278,10 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _requestedResources.clear();
     _discoveredEndpoints.clear();
     
-    notifyListeners();
+    // Only notify if not disposed
+    if (!_isDisposed) {
+      notifyListeners();
+    }
   }
 
   // Lifecycle observer callback
@@ -1287,6 +1293,7 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
     cleanup();
     super.dispose();

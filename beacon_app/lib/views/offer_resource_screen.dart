@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_theme.dart';
 import '../database/viewmodels/room_viewmodel.dart';
-import '../database/models/resource_model.dart';
 
 class OfferResourceScreen extends StatefulWidget {
   final String category;

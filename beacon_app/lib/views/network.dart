@@ -21,11 +21,18 @@ class NetworkScreen extends StatefulWidget {
 class _NetworkScreenState extends State<NetworkScreen> {
   final TextEditingController _searchController = TextEditingController();
   bool _isDiscovering = false;
+  late RoomViewModel _roomViewModel;
 
   @override
   void initState() {
     super.initState();
     _startDiscovery();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _roomViewModel = context.read<RoomViewModel>();
   }
 
   Future<void> _startDiscovery() async {
@@ -55,7 +62,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
   void dispose() {
     _searchController.dispose();
     // Stop discovery when leaving screen
-    context.read<RoomViewModel>().stopDiscovery();
+    _roomViewModel.stopDiscovery();
     super.dispose();
   }
 
