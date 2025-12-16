@@ -110,51 +110,40 @@ def generate_html_report(log_file, output_file, test_results_json):
     
     pass_rate = (passed / total * 100) if total > 0 else 0
     
-    # Parse unit and widget test outputs to get individual test details
+    # Get tests directly from the JSON data (already parsed by run_tests.py)
     unit_widget_tests = []
     integration_tests = []
     test_id_counter = 1
     
-    # Read the log file to parse individual test results
-    unit_tests = {}
-    widget_tests = {}
-    
-    if Path(log_file).exists():
-        with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
-            log_content = f.read()
-            
-            # Split by test file sections
-            unit_section = re.search(r'Unit Tests:.*?(?=(Widget Tests:|Integration Scenarios:|$))', log_content, re.DOTALL)
-            if unit_section:
-                unit_tests = parse_test_output(unit_section.group(0))
-            
-            widget_section = re.search(r'Widget Tests:.*?(?=(Integration Scenarios:|$))', log_content, re.DOTALL)
-            if widget_section:
-                widget_tests = parse_test_output(widget_section.group(0))
-    
-    # Add unit tests
-    for test_id, test_info in unit_tests.items():
-        if not test_info['name'] or 'loading' in test_info['name'].lower():
+    # Process unit tests from JSON
+    unit_tests_data = test_data.get("unitTests", [])
+    for test in unit_tests_data:
+        test_name = test.get('name', 'Unknown Test')
+        if 'loading' in test_name.lower():
             continue
         
         unit_widget_tests.append({
             'id': f'UT{test_id_counter:03d}',
-            'category': categorize_test(test_info['name']),
-            'description': extract_test_description(test_info['name']),
-            'status': test_info['status']
+            'category': 'Unit',
+            'description': test_name,
+            'status': test.get('status', 'unknown'),
+            'error': test.get('error')
         })
         test_id_counter += 1
     
-    # Add widget tests
-    for test_id, test_info in widget_tests.items():
-        if not test_info['name'] or 'loading' in test_info['name'].lower():
+    # Process widget tests from JSON
+    widget_tests_data = test_data.get("widgetTests", [])
+    for test in widget_tests_data:
+        test_name = test.get('name', 'Unknown Test')
+        if 'loading' in test_name.lower():
             continue
         
         unit_widget_tests.append({
             'id': f'WT{test_id_counter:03d}',
-            'category': categorize_test(test_info['name']),
-            'description': extract_test_description(test_info['name']),
-            'status': test_info['status']
+            'category': 'Widget',
+            'description': test_name,
+            'status': test.get('status', 'unknown'),
+            'error': test.get('error')
         })
         test_id_counter += 1
     

@@ -4,6 +4,7 @@ import subprocess
 import time
 import json
 import re
+import argparse
 from datetime import datetime
 from pathlib import Path
 
@@ -44,10 +45,96 @@ def run_command(command, log_file=None, shell=True):
     except Exception as e:
         return f"Error: {str(e)}", 1
 
+
+def parse_flutter_test_machine_output(output, test_type="unit"):
+    tests = []
+    test_map = {}  # Map testID to test info
+    
+    if not output:
+        return tests
+    
+    # Split by newlines and parse each JSON object
+    for line in output.split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+        
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        
+        # Skip if not a dict (sometimes Flutter outputs arrays)
+        if not isinstance(event, dict):
+            continue
+        
+        event_type = event.get('type')
+        
+        if event_type == 'testStart':
+            test_info = event.get('test', {})
+            test_id = test_info.get('id')
+            test_name = test_info.get('name', 'Unknown Test')
+            
+            if test_id is not None:
+                test_map[test_id] = {
+                    "name": test_name,
+                    "type": test_type,
+                    "status": "running",
+                    "duration": 0,
+                    "error": None
+                }
+        
+        elif event_type == 'testDone':
+            test_id = event.get('testID')
+            result = event.get('result', 'unknown')
+            hidden = event.get('hidden', False)
+            
+            if test_id in test_map and not hidden:
+                if result == 'success':
+                    test_map[test_id]['status'] = 'pass'
+                elif result == 'failure' or result == 'error':
+                    test_map[test_id]['status'] = 'fail'
+                elif result == 'skip':
+                    test_map[test_id]['status'] = 'skip'
+                else:
+                    test_map[test_id]['status'] = result
+        
+        elif event_type == 'error':
+            test_id = event.get('testID')
+            error_msg = event.get('error', '')
+            
+            if test_id in test_map:
+                test_map[test_id]['error'] = error_msg[:500]  # Truncate long errors
+    
+    # Convert map to list, filtering out setup/teardown tests
+    for test_id, test_info in test_map.items():
+        # Skip loading/setup tests
+        if test_info['name'].startswith('loading ') or test_info['status'] == 'running':
+            continue
+        tests.append(test_info)
+    
+    return tests
+
+
 def main():
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description='BEACON App Automated Test Suite')
+    parser.add_argument(
+        '--unit', 
+        action='store_true',
+        help='Run only unit and widget tests (skip integration scenarios)'
+    )
+    args = parser.parse_args()
+    
     print_colored("=" * 50, Colors.CYAN)
     print_colored("   BEACON APP AUTOMATED TEST SUITE", Colors.CYAN)
     print_colored("=" * 50, Colors.CYAN)
+    
+    if args.unit:
+        print_colored("   Mode: Unit & Widget Tests Only", Colors.YELLOW)
+    else:
+        print_colored("   Mode: Full Test Suite", Colors.WHITE)
+    
     print()
 
     # Setup paths - relative to script location
@@ -160,6 +247,12 @@ def main():
     
     print()
 
+    # Variables to store parsed test results
+    unit_tests_parsed = []
+    widget_tests_parsed = []
+    unit_test_output = ""
+    widget_test_output = ""
+
     # ================================
     # Step 5: Run Unit Tests (No Recording)
     # ================================
@@ -169,8 +262,12 @@ def main():
     unit_test_output, unit_code = run_command("flutter test --machine", LOG_FILE)
     unit_test_duration = time.time() - unit_test_start
     
+    # Parse unit test results
+    unit_tests_parsed = parse_flutter_test_machine_output(unit_test_output, "unit")
+    
     if unit_code == 0 or unit_code == 1:  # 1 means some tests failed but ran
         print_colored(f"[SUCCESS] Unit tests completed in {unit_test_duration:.2f} seconds", Colors.GREEN)
+        print_colored(f"[INFO] Found {len(unit_tests_parsed)} unit tests", Colors.WHITE)
         print()
     else:
         print_colored("[ERROR] Unit tests failed", Colors.RED)
@@ -185,8 +282,12 @@ def main():
     widget_test_output, widget_code = run_command("flutter test test/widgets/ --machine", LOG_FILE)
     widget_test_duration = time.time() - widget_test_start
     
+    # Parse widget test results
+    widget_tests_parsed = parse_flutter_test_machine_output(widget_test_output, "widget")
+    
     if widget_code == 0 or widget_code == 1:
         print_colored(f"[SUCCESS] Widget tests completed in {widget_test_duration:.2f} seconds", Colors.GREEN)
+        print_colored(f"[INFO] Found {len(widget_tests_parsed)} widget tests", Colors.WHITE)
         print()
     else:
         print_colored("[ERROR] Widget tests failed", Colors.RED)
@@ -195,114 +296,117 @@ def main():
     # ================================
     # Step 7-11: Run Integration Test Scenarios with Recordings
     # ================================
-    print_colored("[STEP 7] Running integration test scenarios with recordings...", Colors.YELLOW)
-
-    scenarios = [
-        {"name": "Scenario 1: App Launch", "file": "scenario_1_app_launch.dart", "description": "App Launch and Initialization"},
-        {"name": "Scenario 2: Navigation", "file": "scenario_2_navigation.dart", "description": "Navigation Flow Testing"},
-        {"name": "Scenario 3: Resources", "file": "scenario_3_resources.dart", "description": "Resources Management"},
-        {"name": "Scenario 4: Performance", "file": "scenario_4_performance.dart", "description": "Performance and Stability"},
-        {"name": "Scenario 5: Create Join Room", "file": "scenario_5_create_join_room.dart", "description": "Create and Join Room Flow"},
-        {"name": "Scenario 6: Resource Request", "file": "scenario_6_resource_request_flow.dart", "description": "Resource Request Flow"},
-        {"name": "Scenario 7: Offer Resource", "file": "scenario_7_offer_resource_flow.dart", "description": "Offer Resource Flow"},
-        {"name": "Scenario 8: Profile Management", "file": "scenario_8_profile_management.dart", "description": "Profile Management Flow"},
-        {"name": "Scenario 9: Emergency Alerts", "file": "scenario_9_emergency_alert_notifications.dart", "description": "Emergency Alert and Notifications Flow"}
-    ]
-
     scenario_results = []
     scenario_videos = []
+    
+    if not args.unit:
+        print_colored("[STEP 7] Running integration test scenarios with recordings...", Colors.YELLOW)
 
-    for idx, scenario in enumerate(scenarios):
-        print()
-        print_colored(f"[INFO] Running {scenario['name']}...", Colors.CYAN)
-        
-        scenario_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        scenario_device_video = f"/sdcard/scenario_{idx + 1}_{scenario_timestamp}.mp4"
-        safe_name = re.sub(r'[^a-zA-Z0-9]', '_', scenario['name'])
-        scenario_local_video = VIDEO_DIR / f"scenario_{idx + 1}_{safe_name}_{scenario_timestamp}.mp4"
-        
-        # Kill any existing screenrecord processes
-        run_command("adb shell pkill -9 screenrecord")
-        time.sleep(2)
-        
-        # Start recording for this scenario in background
-        print_colored(f"[INFO] Starting recording for {scenario['name']}...", Colors.YELLOW)
-        
-        recording_process = subprocess.Popen(
-            f"adb shell screenrecord --time-limit 180 {scenario_device_video}",
-            shell=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            encoding='utf-8',
-            errors='ignore'
-        )
-        
-        time.sleep(3)
-        
-        # Run the scenario test
-        scenario_start = time.time()
-        scenario_output, scenario_code = run_command(
-            f'flutter test "integration_test\\{scenario["file"]}" --machine',
-            LOG_FILE
-        )
-        scenario_duration = time.time() - scenario_start
-        
-        if scenario_code == 0:
-            print_colored(f"[SUCCESS] {scenario['name']} completed in {scenario_duration:.2f} seconds", Colors.GREEN)
-            scenario_results.append({
-                "name": scenario['name'],
-                "description": scenario['description'],
-                "status": "pass",
-                "duration": scenario_duration
-            })
-        else:
-            print_colored(f"[ERROR] {scenario['name']} failed", Colors.RED)
-            scenario_results.append({
-                "name": scenario['name'],
-                "description": scenario['description'],
-                "status": "fail",
-                "duration": 0
-            })
-        
-        # Stop recording for this scenario
-        print_colored(f"[INFO] Stopping recording for {scenario['name']}...", Colors.YELLOW)
-        
-        # Send interrupt signal to screenrecord process
-        run_command("adb shell pkill -INT screenrecord")
-        time.sleep(2)
-        
-        # Terminate the Python recording process
-        recording_process.terminate()
-        
-        # Wait for video file to finalize
-        print_colored("[INFO] Waiting for video file to finalize...", Colors.YELLOW)
-        time.sleep(8)
-        
-        # Verify recording process stopped
-        ps_output, _ = run_command("adb shell ps")
-        if "screenrecord" in ps_output:
-            print_colored("[WARNING] screenrecord still running, forcing stop...", Colors.YELLOW)
-            run_command("adb shell pkill -9 screenrecord")
-            time.sleep(3)
-        
-        # Pull recording from device
-        print_colored(f"[INFO] Pulling recording for {scenario['name']}...", Colors.YELLOW)
-        
-        # Check if file exists
-        check_output, _ = run_command(f'adb shell "[ -f {scenario_device_video} ] && echo exists"')
-        
-        if "exists" in check_output:
-            pull_output, pull_code = run_command(f'adb pull {scenario_device_video} "{scenario_local_video}"', LOG_FILE)
-            if pull_code == 0:
-                print_colored(f"[SUCCESS] Recording saved to: {scenario_local_video}", Colors.GREEN)
-                scenario_videos.append(str(scenario_local_video))
+        scenarios = [
+            {"name": "Scenario 1: App Launch", "file": "scenario_1_app_launch.dart", "description": "App Launch and Initialization"},
+            {"name": "Scenario 2: Navigation", "file": "scenario_2_navigation.dart", "description": "Navigation Flow Testing"},
+            {"name": "Scenario 3: Resources", "file": "scenario_3_resources.dart", "description": "Resources Management"},
+            {"name": "Scenario 4: Performance", "file": "scenario_4_performance.dart", "description": "Performance and Stability"},
+            {"name": "Scenario 5: Create Join Room", "file": "scenario_5_create_join_room.dart", "description": "Create and Join Room Flow"},
+            {"name": "Scenario 6: Resource Request", "file": "scenario_6_resource_request_flow.dart", "description": "Resource Request Flow"},
+            {"name": "Scenario 7: Offer Resource", "file": "scenario_7_offer_resource_flow.dart", "description": "Offer Resource Flow"},
+            {"name": "Scenario 8: Profile Management", "file": "scenario_8_profile_management.dart", "description": "Profile Management Flow"},
+            {"name": "Scenario 9: Emergency Alerts", "file": "scenario_9_emergency_alert_notifications.dart", "description": "Emergency Alert and Notifications Flow"}
+        ]
+
+        for idx, scenario in enumerate(scenarios):
+            print()
+            print_colored(f"[INFO] Running {scenario['name']}...", Colors.CYAN)
             
-            # Cleanup device
-            run_command(f"adb shell rm {scenario_device_video}")
-        else:
-            print_colored("[WARNING] Recording file not found on device", Colors.YELLOW)
-        
-        time.sleep(2)
+            scenario_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            scenario_device_video = f"/sdcard/scenario_{idx + 1}_{scenario_timestamp}.mp4"
+            safe_name = re.sub(r'[^a-zA-Z0-9]', '_', scenario['name'])
+            scenario_local_video = VIDEO_DIR / f"scenario_{idx + 1}_{safe_name}_{scenario_timestamp}.mp4"
+            
+            # Kill any existing screenrecord processes
+            run_command("adb shell pkill -9 screenrecord")
+            time.sleep(2)
+            
+            # Start recording for this scenario in background
+            print_colored(f"[INFO] Starting recording for {scenario['name']}...", Colors.YELLOW)
+            
+            recording_process = subprocess.Popen(
+                f"adb shell screenrecord --time-limit 180 {scenario_device_video}",
+                shell=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                encoding='utf-8',
+                errors='ignore'
+            )
+            
+            time.sleep(3)
+            
+            # Run the scenario test
+            scenario_start = time.time()
+            scenario_output, scenario_code = run_command(
+                f'flutter test "integration_test\\{scenario["file"]}" --machine',
+                LOG_FILE
+            )
+            scenario_duration = time.time() - scenario_start
+            
+            if scenario_code == 0:
+                print_colored(f"[SUCCESS] {scenario['name']} completed in {scenario_duration:.2f} seconds", Colors.GREEN)
+                scenario_results.append({
+                    "name": scenario['name'],
+                    "description": scenario['description'],
+                    "status": "pass",
+                    "duration": scenario_duration
+                })
+            else:
+                print_colored(f"[ERROR] {scenario['name']} failed", Colors.RED)
+                scenario_results.append({
+                    "name": scenario['name'],
+                    "description": scenario['description'],
+                    "status": "fail",
+                    "duration": 0
+                })
+            
+            # Stop recording for this scenario
+            print_colored(f"[INFO] Stopping recording for {scenario['name']}...", Colors.YELLOW)
+            
+            # Send interrupt signal to screenrecord process
+            run_command("adb shell pkill -INT screenrecord")
+            time.sleep(2)
+            
+            # Terminate the Python recording process
+            recording_process.terminate()
+            
+            # Wait for video file to finalize
+            print_colored("[INFO] Waiting for video file to finalize...", Colors.YELLOW)
+            time.sleep(8)
+            
+            # Verify recording process stopped
+            ps_output, _ = run_command("adb shell ps")
+            if "screenrecord" in ps_output:
+                print_colored("[WARNING] screenrecord still running, forcing stop...", Colors.YELLOW)
+                run_command("adb shell pkill -9 screenrecord")
+                time.sleep(3)
+            
+            # Pull recording from device
+            print_colored(f"[INFO] Pulling recording for {scenario['name']}...", Colors.YELLOW)
+            
+            # Check if file exists
+            check_output, _ = run_command(f'adb shell "[ -f {scenario_device_video} ] && echo exists"')
+            
+            if "exists" in check_output:
+                pull_output, pull_code = run_command(f'adb pull {scenario_device_video} "{scenario_local_video}"', LOG_FILE)
+                if pull_code == 0:
+                    print_colored(f"[SUCCESS] Recording saved to: {scenario_local_video}", Colors.GREEN)
+                    scenario_videos.append(str(scenario_local_video))
+                
+                # Cleanup device
+                run_command(f"adb shell rm {scenario_device_video}")
+            else:
+                print_colored("[WARNING] Recording file not found on device", Colors.YELLOW)
+            
+            time.sleep(2)
+    else:
+        print_colored("[STEP 7] Skipping integration tests (--unit-only mode)", Colors.YELLOW)
 
     print()
     print()
@@ -314,8 +418,8 @@ def main():
 
     test_results = {
         "timestamp": TIMESTAMP,
-        "unitTests": [],
-        "widgetTests": [],
+        "unitTests": unit_tests_parsed,
+        "widgetTests": widget_tests_parsed,
         "integrationScenarios": scenario_results,
         "summary": {
             "totalTests": 0,
@@ -326,19 +430,25 @@ def main():
         "videos": scenario_videos
     }
 
-    # Parse unit test results
-    if unit_test_output:
-        test_results["summary"]["totalTests"] += unit_test_output.count('"type": "testStart"')
-        test_results["summary"]["passed"] += unit_test_output.count('"result": "success"')
-        test_results["summary"]["failed"] += unit_test_output.count('"result": "error"')
-        test_results["summary"]["skipped"] += unit_test_output.count('"result": "skip"')
+    # Calculate unit test summary from parsed tests
+    for test in unit_tests_parsed:
+        test_results["summary"]["totalTests"] += 1
+        if test["status"] == "pass":
+            test_results["summary"]["passed"] += 1
+        elif test["status"] == "fail":
+            test_results["summary"]["failed"] += 1
+        elif test["status"] == "skip":
+            test_results["summary"]["skipped"] += 1
 
-    # Parse widget test results
-    if widget_test_output:
-        test_results["summary"]["totalTests"] += widget_test_output.count('"type": "testStart"')
-        test_results["summary"]["passed"] += widget_test_output.count('"result": "success"')
-        test_results["summary"]["failed"] += widget_test_output.count('"result": "error"')
-        test_results["summary"]["skipped"] += widget_test_output.count('"result": "skip"')
+    # Calculate widget test summary from parsed tests
+    for test in widget_tests_parsed:
+        test_results["summary"]["totalTests"] += 1
+        if test["status"] == "pass":
+            test_results["summary"]["passed"] += 1
+        elif test["status"] == "fail":
+            test_results["summary"]["failed"] += 1
+        elif test["status"] == "skip":
+            test_results["summary"]["skipped"] += 1
 
     # Add integration scenario results
     for scenario in scenario_results:
@@ -353,6 +463,7 @@ def main():
         json.dump(test_results, f, indent=2)
 
     print_colored("[SUCCESS] Test results parsed", Colors.GREEN)
+    print_colored(f"[INFO] Unit Tests: {len(unit_tests_parsed)}, Widget Tests: {len(widget_tests_parsed)}, Scenarios: {len(scenario_results)}", Colors.WHITE)
     print()
 
     # ================================
@@ -378,6 +489,12 @@ def main():
     print_colored("=" * 50, Colors.CYAN)
     print_colored("          TEST SUMMARY", Colors.CYAN)
     print_colored("=" * 50, Colors.CYAN)
+    
+    # Breakdown by test type
+    print_colored(f"Unit Tests: {len(unit_tests_parsed)}", Colors.WHITE)
+    print_colored(f"Widget Tests: {len(widget_tests_parsed)}", Colors.WHITE)
+    print_colored(f"Integration Scenarios: {len(scenario_results)}", Colors.WHITE)
+    print_colored("-" * 30, Colors.CYAN)
     print_colored(f"Total Tests: {test_results['summary']['totalTests']}", Colors.WHITE)
     print_colored(f"Passed: {test_results['summary']['passed']}", Colors.GREEN)
     
@@ -388,9 +505,12 @@ def main():
     print_colored(f"Log File: {LOG_FILE}", Colors.WHITE)
     print_colored(f"HTML Report: {html_report_path}", Colors.WHITE)
     print()
-    print_colored("Integration Scenario Videos:", Colors.CYAN)
-    for video in scenario_videos:
-        print_colored(f"  - {video}", Colors.WHITE)
+    
+    if scenario_videos:
+        print_colored("Integration Scenario Videos:", Colors.CYAN)
+        for video in scenario_videos:
+            print_colored(f"  - {video}", Colors.WHITE)
+    
     print_colored("=" * 50, Colors.CYAN)
     print()
     print_colored(f"[INFO] Auto Test Completed at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", Colors.CYAN)
