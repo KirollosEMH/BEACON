@@ -25,12 +25,15 @@ class ChatMessage {
   final String message;
   final DateTime timestamp;
   final bool isSent; // true if sent by current user
-  final String type; // 'text', 'voice', 'image', 'emergency', 'system'
+  final String type; // 'text', 'voice', 'image', 'location', 'emergency', 'system'
   final String? audioPath; // path to audio file for voice messages
   final int? audioDuration; // duration in seconds for voice messages
   final Uint8List? audioData; // audio bytes for transmission
   final String? imagePath; // path to image file for image messages
   final Uint8List? imageData; // image bytes for transmission
+  final double? latitude; // latitude for location messages
+  final double? longitude; // longitude for location messages
+  final double? locationAccuracy; // accuracy in meters
   String? transcript; // Transcript of voice message (mutable for updates)
 
   ChatMessage({
@@ -46,12 +49,16 @@ class ChatMessage {
     this.audioData,
     this.imagePath,
     this.imageData,
+    this.latitude,
+    this.longitude,
+    this.locationAccuracy,
     this.transcript,
   }) : id = id ?? '${timestamp.millisecondsSinceEpoch}_$senderId';
 
   bool get isVoiceMessage => type == 'voice';
   bool get isTextMessage => type == 'text';
   bool get isImageMessage => type == 'image';
+  bool get isLocationMessage => type == 'location';
   bool get isSystemMessage => type == 'system' || senderId == 'system';
 }
 
@@ -485,6 +492,63 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       
+      // Check if it's a location message
+      if (messageText.startsWith("LOCATION:")) {
+        String locationJson = messageText.substring(9);
+        Map<String, dynamic> locationData = json.decode(locationJson);
+        String senderId = locationData['senderId'] ?? '';
+        String senderName = locationData['senderName'] ?? 'Unknown';
+        double latitude = (locationData['latitude'] ?? 0).toDouble();
+        double longitude = (locationData['longitude'] ?? 0).toDouble();
+        double accuracy = (locationData['accuracy'] ?? 0).toDouble();
+        
+        // Create location message
+        ChatMessage locationMessage = ChatMessage(
+          senderId: senderId,
+          senderName: senderName,
+          message: '📍 Location shared',
+          timestamp: DateTime.parse(locationData['timestamp'] ?? DateTime.now().toIso8601String()),
+          isSent: false,
+          type: 'location',
+          latitude: latitude,
+          longitude: longitude,
+          locationAccuracy: accuracy,
+        );
+        
+        _messages.add(locationMessage);
+        
+        // Save to chat history
+        if (_roomName != null) {
+          final chatHistory = ChatHistoryModel(
+            roomId: _currentUserId!,
+            roomName: _roomName!,
+            senderName: senderName,
+            message: '📍 Location: $latitude, $longitude',
+            messageType: 'location',
+            isOwnMessage: false,
+            timestamp: locationMessage.timestamp,
+          );
+          await _chatHistoryRepository.saveMessage(chatHistory);
+        }
+        
+        // Show notification if app is not active
+        if (!isAppActive) {
+          await _notificationService.showMessageNotification(
+            senderName: senderName,
+            message: '📍 Location shared',
+            roomName: _roomName ?? 'Room',
+          );
+        }
+        
+        // If host, broadcast to other participants
+        if (_isHost) {
+          _broadcastMessageToOthers(endpointId, bytes);
+        }
+        
+        notifyListeners();
+        return;
+      }
+      
       // Check if it's a system message
       if (messageText.startsWith("SYSTEM:")) {
         String systemMsg = messageText.substring(7);
@@ -868,6 +932,65 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint("Image message sent: ${imageBytes.length} bytes");
     } catch (e) {
       debugPrint("Error sending image message: $e");
+    }
+  }
+
+  // Send location message
+  Future<void> sendLocationMessage(double latitude, double longitude, double accuracy) async {
+    if (_isRoomClosed) return;
+
+    try {
+      final timestamp = DateTime.now();
+      
+      // Create location message
+      ChatMessage message = ChatMessage(
+        senderId: _currentUserId!,
+        senderName: _currentUserName!,
+        message: '📍 Location shared',
+        timestamp: timestamp,
+        isSent: true,
+        type: 'location',
+        latitude: latitude,
+        longitude: longitude,
+        locationAccuracy: accuracy,
+      );
+
+      _messages.add(message);
+      notifyListeners();
+
+      // Save to chat history
+      if (_roomName != null) {
+        final chatHistory = ChatHistoryModel(
+          roomId: _currentUserId!,
+          roomName: _roomName!,
+          senderName: message.senderName,
+          senderPhone: _currentUserPhoneNumber,
+          message: '📍 Location: $latitude, $longitude',
+          messageType: 'location',
+          isOwnMessage: true,
+          timestamp: message.timestamp,
+        );
+        await _chatHistoryRepository.saveMessage(chatHistory);
+        debugPrint("[DB] Location message saved to chat history");
+      }
+
+      // Prepare location message payload
+      Map<String, dynamic> messageData = {
+        'type': 'location',
+        'senderId': message.senderId,
+        'senderName': message.senderName,
+        'message': '📍 Location shared',
+        'timestamp': message.timestamp.toIso8601String(),
+        'latitude': latitude,
+        'longitude': longitude,
+        'accuracy': accuracy,
+      };
+
+      String messageJson = json.encode(messageData);
+      await _nearbyService.sendMessage("LOCATION:$messageJson");
+      debugPrint("Location message sent: $latitude, $longitude (±${accuracy}m)");
+    } catch (e) {
+      debugPrint("Error sending location message: $e");
     }
   }
 
