@@ -72,6 +72,9 @@ dependencies:
   # Save images to gallery
   gal: ^2.3.0
   
+  # Shared preferences for profile settings
+  shared_preferences: ^2.3.5
+  
   # Notifications
   # flutter_local_notifications: ^17.2.3
 
