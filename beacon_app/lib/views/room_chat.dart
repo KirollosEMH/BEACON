@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:nearby_connections/nearby_connections.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:location/location.dart';
 import '../theme/app_theme.dart';
 import '../database/viewmodels/room_viewmodel.dart';
 import '../widgets/voice_message_bubble.dart';
 import '../widgets/image_message_bubble.dart';
+import '../widgets/location_message_bubble.dart';
 import '../services/voice_message_service.dart';
 
 class RoomChatScreen extends StatefulWidget {
@@ -20,7 +22,9 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
   final ScrollController _scrollController = ScrollController();
   final VoiceMessageService _voiceService = VoiceMessageService();
   final ImagePicker _imagePicker = ImagePicker();
+  final Location _location = Location();
   bool _isRecording = false;
+  bool _isSendingLocation = false;
 
   @override
   void initState() {
@@ -33,6 +37,92 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendCurrentLocation() async {
+    if (_isSendingLocation) return;
+    
+    setState(() => _isSendingLocation = true);
+    
+    try {
+      // Check if location service is enabled
+      bool serviceEnabled = await _location.serviceEnabled();
+      if (!serviceEnabled) {
+        serviceEnabled = await _location.requestService();
+        if (!serviceEnabled) {
+          _showLocationError('Location services are disabled');
+          return;
+        }
+      }
+      
+      // Check permission
+      PermissionStatus permission = await _location.hasPermission();
+      if (permission == PermissionStatus.denied) {
+        permission = await _location.requestPermission();
+        if (permission != PermissionStatus.granted) {
+          _showLocationError('Location permission denied');
+          return;
+        }
+      }
+      
+      // Configure for high accuracy
+      await _location.changeSettings(
+        accuracy: LocationAccuracy.high,
+        interval: 1000,
+        distanceFilter: 0,
+      );
+      
+      // Get current location with timeout
+      final locationData = await _location.getLocation().timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw Exception('Location timeout'),
+      );
+      
+      if (locationData.latitude == null || locationData.longitude == null) {
+        _showLocationError('Could not get location');
+        return;
+      }
+      
+      // Send location message
+      final roomViewModel = context.read<RoomViewModel>();
+      await roomViewModel.sendLocationMessage(
+        locationData.latitude!,
+        locationData.longitude!,
+        locationData.accuracy ?? 0,
+      );
+      
+      // Scroll to bottom after sending
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Location shared (±${locationData.accuracy?.toStringAsFixed(0) ?? '?'}m accuracy)'),
+            backgroundColor: AppTheme.success,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[RoomChat] Error getting location: $e');
+      _showLocationError('Failed to get location');
+    } finally {
+      if (mounted) {
+        setState(() => _isSendingLocation = false);
+      }
+    }
+  }
+
+  void _showLocationError(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AppTheme.error,
+        ),
+      );
+      setState(() => _isSendingLocation = false);
+    }
   }
 
   void _scrollToBottom() {
@@ -642,6 +732,36 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
                                 tooltip: 'Send image',
                               ),
                             ),
+                            // Location message button
+                            Container(
+                              decoration: BoxDecoration(
+                                color: roomViewModel.isRoomClosed
+                                    ? AppTheme.mediumGray.withOpacity(0.5)
+                                    : AppTheme.primaryRed.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: IconButton(
+                                icon: _isSendingLocation
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          valueColor: AlwaysStoppedAnimation(AppTheme.primaryRed),
+                                        ),
+                                      )
+                                    : Icon(
+                                        Icons.location_on,
+                                        color: roomViewModel.isRoomClosed
+                                            ? AppTheme.mediumGray
+                                            : AppTheme.primaryRed,
+                                      ),
+                                onPressed: roomViewModel.isRoomClosed || _isSendingLocation
+                                    ? null
+                                    : _sendCurrentLocation,
+                                tooltip: 'Share location',
+                              ),
+                            ),
                             const SizedBox(width: AppTheme.spaceSm),
                             Expanded(
                               child: TextField(
@@ -806,6 +926,52 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
                       ),
                     ),
                   ImageMessageBubble(message: message),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 4),
+                    child: Text(
+                      _formatTime(message.timestamp),
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    // Check if it's a location message
+    if (message.isLocationMessage) {
+      return Align(
+        alignment: message.isSent ? Alignment.centerRight : Alignment.centerLeft,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.75,
+              ),
+              child: Column(
+                crossAxisAlignment:
+                    message.isSent ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                children: [
+                  if (!message.isSent)
+                    Padding(
+                      padding: const EdgeInsets.only(left: AppTheme.spaceSm, bottom: 4),
+                      child: Text(
+                        message.senderName,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  LocationMessageBubble(message: message),
                   Padding(
                     padding: const EdgeInsets.only(top: 4, right: 4),
                     child: Text(
