@@ -23,60 +23,81 @@ class NearbyConnectionsService {
   bool isAdvertising = false;
   bool isDiscovering = false;
   Map<String, ConnectionInfo> connectedEndpoints = {};
+  
+  // Cache permission status to avoid repeated checks
+  bool? _permissionsGranted;
+  DateTime? _lastPermissionCheck;
+  static const _permissionCacheDuration = Duration(minutes: 5);
 
-  // Check and request all necessary permissions
-  Future<bool> checkAndRequestPermissions() async {
+  // Check and request all necessary permissions (with caching)
+  Future<bool> checkAndRequestPermissions({bool forceRecheck = false}) async {
+    // Return cached result if still valid
+    if (!forceRecheck && 
+        _permissionsGranted != null && 
+        _lastPermissionCheck != null &&
+        DateTime.now().difference(_lastPermissionCheck!) < _permissionCacheDuration) {
+      debugPrint("Using cached permission status: $_permissionsGranted");
+      return _permissionsGranted!;
+    }
+    
     try {
-      // Request location permission (required for all Android versions)
-      var locationStatus = await Permission.locationWhenInUse.request();
-      if (!locationStatus.isGranted) {
+      // Request all permissions in parallel for speed
+      final results = await Future.wait([
+        Permission.locationWhenInUse.request(),
+        Permission.bluetoothAdvertise.request(),
+        Permission.bluetoothConnect.request(),
+        Permission.bluetoothScan.request(),
+        Permission.nearbyWifiDevices.request(),
+      ]);
+      
+      // Check location permission (required)
+      if (!results[0].isGranted) {
         debugPrint("Location permission not granted");
+        _permissionsGranted = false;
+        _lastPermissionCheck = DateTime.now();
         return false;
       }
 
-      // Request Bluetooth permissions for Android 12+ (API 31+)
-      await Permission.bluetoothAdvertise.request();
-      await Permission.bluetoothConnect.request();
-      await Permission.bluetoothScan.request();
-
-      // Request Nearby WiFi Devices permission for Android 13+ (API 33+)
-      await Permission.nearbyWifiDevices.request();
-
-      // Check if location service is enabled
+      // Check if location service is enabled (do this in background)
       loc.Location location = loc.Location();
       bool serviceEnabled = await location.serviceEnabled();
       if (!serviceEnabled) {
         serviceEnabled = await location.requestService();
         if (!serviceEnabled) {
           debugPrint("Location service not enabled");
+          _permissionsGranted = false;
+          _lastPermissionCheck = DateTime.now();
           return false;
         }
       }
 
-      // Verify critical permissions are granted
-      bool locationGranted = await Permission.locationWhenInUse.isGranted;
-      
-      // For Android 12+, check Bluetooth permissions
-      bool bluetoothAdvertiseGranted = await Permission.bluetoothAdvertise.isGranted;
-      bool bluetoothConnectGranted = await Permission.bluetoothConnect.isGranted;
-      bool bluetoothScanGranted = await Permission.bluetoothScan.isGranted;
+      debugPrint("Location: ${results[0].isGranted}");
+      debugPrint("Bluetooth Advertise: ${results[1].isGranted}");
+      debugPrint("Bluetooth Connect: ${results[2].isGranted}");
+      debugPrint("Bluetooth Scan: ${results[3].isGranted}");
 
-      debugPrint("Location: $locationGranted");
-      debugPrint("Bluetooth Advertise: $bluetoothAdvertiseGranted");
-      debugPrint("Bluetooth Connect: $bluetoothConnectGranted");
-      debugPrint("Bluetooth Scan: $bluetoothScanGranted");
-
-      // At minimum, we need location and basic bluetooth permissions
-      if (!locationGranted) {
-        debugPrint("Critical permissions not granted");
-        return false;
-      }
-
+      _permissionsGranted = true;
+      _lastPermissionCheck = DateTime.now();
       return true;
     } catch (e) {
       debugPrint("Error checking permissions: $e");
+      _permissionsGranted = false;
+      _lastPermissionCheck = DateTime.now();
       return false;
     }
+  }
+  
+  // Quick permission check (uses cache, doesn't request)
+  Future<bool> hasPermissions() async {
+    if (_permissionsGranted == true && 
+        _lastPermissionCheck != null &&
+        DateTime.now().difference(_lastPermissionCheck!) < _permissionCacheDuration) {
+      return true;
+    }
+    
+    // Quick check without requesting
+    final locationGranted = await Permission.locationWhenInUse.isGranted;
+    return locationGranted;
   }
 
   // Start advertising (Host creates a room)
