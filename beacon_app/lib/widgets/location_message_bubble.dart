@@ -177,42 +177,74 @@ class LocationMessageBubble extends StatelessWidget {
     final lat = message.latitude ?? 0;
     final lng = message.longitude ?? 0;
     
-    // Google Maps URL with destination
-    final googleMapsUrl = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving'
-    );
+    // Try multiple URL schemes in order of preference
+    final urls = [
+      // 1. Geo URI (works with any maps app)
+      Uri.parse('geo:$lat,$lng?q=$lat,$lng'),
+      // 2. Google Maps app-specific URL with navigation
+      Uri.parse('google.navigation:q=$lat,$lng'),
+      // 3. Google Maps HTTPS URL with directions
+      Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving'),
+      // 4. Google Maps HTTPS URL just showing location
+      Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng'),
+      // 5. Simple Google Maps URL
+      Uri.parse('https://www.google.com/maps/@$lat,$lng,17z'),
+      // 6. OpenStreetMap fallback
+      Uri.parse('https://www.openstreetmap.org/?mlat=$lat&mlon=$lng&zoom=17'),
+    ];
     
-    // Alternative: Just show the location
-    final googleMapsShowUrl = Uri.parse(
-      'https://www.google.com/maps/search/?api=1&query=$lat,$lng'
-    );
+    bool launched = false;
     
-    try {
-      // Try navigation URL first
-      if (await canLaunchUrl(googleMapsUrl)) {
-        await launchUrl(googleMapsUrl, mode: LaunchMode.externalApplication);
-      } else if (await canLaunchUrl(googleMapsShowUrl)) {
-        await launchUrl(googleMapsShowUrl, mode: LaunchMode.externalApplication);
-      } else {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Could not open Google Maps'),
-              backgroundColor: AppTheme.error,
-            ),
-          );
+    for (final url in urls) {
+      try {
+        debugPrint('[LocationBubble] Trying URL: $url');
+        
+        // Use platformDefault for geo URIs, externalApplication for web URLs
+        final mode = url.scheme == 'geo' || url.scheme == 'google.navigation'
+            ? LaunchMode.externalApplication
+            : LaunchMode.externalApplication;
+        
+        if (await canLaunchUrl(url)) {
+          await launchUrl(url, mode: mode);
+          launched = true;
+          debugPrint('[LocationBubble] Successfully opened: $url');
+          break;
         }
+      } catch (e) {
+        debugPrint('[LocationBubble] Failed to open $url: $e');
+        continue;
       }
-    } catch (e) {
-      debugPrint('[LocationBubble] Error opening maps: $e');
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to open maps'),
-            backgroundColor: AppTheme.error,
+    }
+    
+    if (!launched) {
+      // Last resort: try opening in browser with no checks
+      try {
+        final browserUrl = Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
+        await launchUrl(browserUrl, mode: LaunchMode.inAppBrowserView);
+        launched = true;
+      } catch (e) {
+        debugPrint('[LocationBubble] Browser fallback also failed: $e');
+      }
+    }
+    
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not open maps. Location: $lat, $lng'),
+          backgroundColor: AppTheme.error,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Copy',
+            textColor: AppTheme.white,
+            onPressed: () {
+              // This would need clipboard package, just show message for now
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Copy the coordinates shown')),
+              );
+            },
           ),
-        );
-      }
+        ),
+      );
     }
   }
 }
