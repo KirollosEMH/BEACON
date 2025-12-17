@@ -11,6 +11,7 @@ import '../views/available_resources_screen.dart';
 import '../services/voice_command_service.dart';
 import '../widgets/voice_command_dialog.dart';
 import '../database/viewmodels/room_viewmodel.dart';
+import '../database/viewmodels/notification_viewmodel.dart';
 import '../theme/app_theme.dart';
 
 class BottomNavBar extends StatelessWidget {
@@ -20,6 +21,9 @@ class BottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Watch for unread notification count changes
+    final unreadCount = context.watch<NotificationViewModel>().unreadCount;
+    
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -43,6 +47,7 @@ class BottomNavBar extends StatelessWidget {
                 label: 'Home',
                 index: 0,
                 isActive: currentIndex == 0,
+                hasNotificationDot: unreadCount > 0,
                 onTap: () {
                   if (currentIndex != 0) {
                     Navigator.pushReplacement(
@@ -103,6 +108,7 @@ class BottomNavBar extends StatelessWidget {
     required int index,
     required bool isActive,
     required VoidCallback onTap,
+    bool hasNotificationDot = false,
   }) {
     return InkWell(
       onTap: onTap,
@@ -118,7 +124,7 @@ class BottomNavBar extends StatelessWidget {
                   color: isActive ? Colors.red[400] : Colors.grey[700],
                   size: 28,
                 ),
-                if (isActive && index == 0)
+                if (hasNotificationDot)
                   Positioned(
                     right: 0,
                     top: 0,
@@ -155,6 +161,7 @@ class BottomNavBar extends StatelessWidget {
     required int index,
     required bool isActive,
     required VoidCallback onTap,
+    bool hasNotificationDot = false,
   }) {
     return InkWell(
       onTap: onTap,
@@ -183,7 +190,7 @@ class BottomNavBar extends StatelessWidget {
                     },
                   ),
                 ),
-                if (isActive && index == 0)
+                if (hasNotificationDot)
                   Positioned(
                     right: 0,
                     top: 0,
