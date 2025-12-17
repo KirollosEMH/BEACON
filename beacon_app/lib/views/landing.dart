@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/notifications_popup.dart';
+import '../widgets/in_app_notification.dart';
 import '../database/models/notification_model.dart';
 import '../database/viewmodels/notification_viewmodel.dart';
 import '../database/viewmodels/user_viewmodel.dart';
@@ -31,6 +32,32 @@ class _LandingPageState extends State<LandingPage> {
       final notificationViewModel = context.read<NotificationViewModel>();
       final roomViewModel = context.read<RoomViewModel>();
       roomViewModel.setNotificationViewModel(notificationViewModel);
+      
+      // Set in-app notification callback
+      roomViewModel.setInAppNotificationCallback(({
+        required String title,
+        required String message,
+        required InAppNotificationType type,
+        VoidCallback? onTap,
+      }) {
+        if (mounted) {
+          InAppNotificationService.show(
+            context,
+            title: title,
+            message: message,
+            type: type,
+            onTap: onTap,
+          );
+        } else {
+          // Use global notification when this page is not mounted (user navigated away)
+          InAppNotificationService.showGlobal(
+            title: title,
+            message: message,
+            type: type,
+            onTap: onTap,
+          );
+        }
+      });
     });
   }
 
