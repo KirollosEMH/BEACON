@@ -6,6 +6,10 @@ import 'database/app_database.dart';
 import 'database/viewmodels/user_viewmodel.dart';
 import 'database/viewmodels/notification_viewmodel.dart';
 import 'database/viewmodels/room_viewmodel.dart';
+import 'widgets/in_app_notification.dart';
+
+/// Global navigator key for showing notifications from anywhere
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +36,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => RoomViewModel()),
       ],
       child: MaterialApp(
+        navigatorKey: navigatorKey,
         title: 'BEACON',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
