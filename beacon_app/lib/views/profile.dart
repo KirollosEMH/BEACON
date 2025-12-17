@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../database/viewmodels/user_viewmodel.dart';
@@ -21,9 +21,8 @@ class _ProfilePageState extends State<ProfilePage> {
   
   static const int _initialContactsToShow = 2;
   final ImagePicker _imagePicker = ImagePicker();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
   String? _profilePicturePath;
-  static const String _profilePicKey = 'user_profile_picture';
+  static const String _profilePicKey = 'user_profile_picture_path';
 
   @override
   void initState() {
@@ -41,9 +40,22 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _loadProfilePicture() async {
     try {
-      final path = await _storage.read(key: _profilePicKey);
-      if (path != null && await File(path).exists()) {
-        setState(() => _profilePicturePath = path);
+      final prefs = await SharedPreferences.getInstance();
+      final path = prefs.getString(_profilePicKey);
+      debugPrint('[Profile] Loading profile picture from: $path');
+      
+      if (path != null && path.isNotEmpty) {
+        final file = File(path);
+        if (await file.exists()) {
+          if (mounted) {
+            setState(() => _profilePicturePath = path);
+          }
+          debugPrint('[Profile] Profile picture loaded successfully');
+        } else {
+          debugPrint('[Profile] Profile picture file does not exist at: $path');
+        }
+      } else {
+        debugPrint('[Profile] No profile picture path stored');
       }
     } catch (e) {
       debugPrint('[Profile] Error loading profile picture: $e');
@@ -60,20 +72,25 @@ class _ProfilePageState extends State<ProfilePage> {
       );
       
       if (pickedFile != null) {
-        // Save to app documents directory
+        // Save to app documents directory (persistent storage)
         final appDir = await getApplicationDocumentsDirectory();
         final profileDir = Directory('${appDir.path}/profile');
         if (!await profileDir.exists()) {
           await profileDir.create(recursive: true);
         }
         
-        final newPath = '${profileDir.path}/profile_picture.jpg';
+        // Use timestamp to force refresh
+        final timestamp = DateTime.now().millisecondsSinceEpoch;
+        final newPath = '${profileDir.path}/profile_picture_$timestamp.jpg';
         
         // Copy the file to permanent location
-        await File(pickedFile.path).copy(newPath);
+        final savedFile = await File(pickedFile.path).copy(newPath);
+        debugPrint('[Profile] Profile picture saved to: ${savedFile.path}');
         
-        // Save path to secure storage
-        await _storage.write(key: _profilePicKey, value: newPath);
+        // Save path to SharedPreferences
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_profilePicKey, newPath);
+        debugPrint('[Profile] Profile picture path saved to SharedPreferences');
         
         setState(() => _profilePicturePath = newPath);
         
@@ -156,7 +173,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     isDestructive: true,
                     onTap: () async {
                       Navigator.pop(context);
-                      await _storage.delete(key: _profilePicKey);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.remove(_profilePicKey);
                       setState(() => _profilePicturePath = null);
                     },
                   ),
