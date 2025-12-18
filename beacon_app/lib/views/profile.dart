@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../database/viewmodels/user_viewmodel.dart';
@@ -613,6 +614,16 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             ),
           ),
+          // Call button
+          IconButton(
+            onPressed: () => _callContact(contact.phone),
+            icon: Icon(
+              Icons.call,
+              color: AppTheme.success,
+              size: 24,
+            ),
+            tooltip: 'Call ${contact.name}',
+          ),
           IconButton(
             onPressed: onDelete,
             icon: Icon(
@@ -625,6 +636,37 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
     );
+  }
+
+  Future<void> _callContact(String phoneNumber) async {
+    // Clean the phone number (remove spaces, dashes, etc.)
+    final cleanedNumber = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+    final Uri phoneUri = Uri(scheme: 'tel', path: cleanedNumber);
+    
+    try {
+      if (await canLaunchUrl(phoneUri)) {
+        await launchUrl(phoneUri);
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not open phone dialer'),
+              backgroundColor: AppTheme.error,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Error launching phone: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to make call'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+    }
   }
 
   Widget _buildBottomNavigationBar() {
