@@ -23,81 +23,106 @@ class NearbyConnectionsService {
   bool isAdvertising = false;
   bool isDiscovering = false;
   Map<String, ConnectionInfo> connectedEndpoints = {};
-  
-  // Cache permission status to avoid repeated checks
-  bool? _permissionsGranted;
-  DateTime? _lastPermissionCheck;
-  static const _permissionCacheDuration = Duration(minutes: 5);
 
-  // Check and request all necessary permissions (with caching)
-  Future<bool> checkAndRequestPermissions({bool forceRecheck = false}) async {
-    // Return cached result if still valid
-    if (!forceRecheck && 
-        _permissionsGranted != null && 
-        _lastPermissionCheck != null &&
-        DateTime.now().difference(_lastPermissionCheck!) < _permissionCacheDuration) {
-      debugPrint("Using cached permission status: $_permissionsGranted");
-      return _permissionsGranted!;
-    }
-    
+  // Check and request all necessary permissions
+  Future<bool> checkAndRequestPermissions() async {
     try {
-      // Request all permissions in parallel for speed
-      final results = await Future.wait([
-        Permission.locationWhenInUse.request(),
-        Permission.bluetoothAdvertise.request(),
-        Permission.bluetoothConnect.request(),
-        Permission.bluetoothScan.request(),
-        Permission.nearbyWifiDevices.request(),
-      ]);
+      debugPrint("Starting permission requests...");
       
-      // Check location permission (required)
-      if (!results[0].isGranted) {
-        debugPrint("Location permission not granted");
-        _permissionsGranted = false;
-        _lastPermissionCheck = DateTime.now();
-        return false;
-      }
-
-      // Check if location service is enabled (do this in background)
-      loc.Location location = loc.Location();
-      bool serviceEnabled = await location.serviceEnabled();
-      if (!serviceEnabled) {
-        serviceEnabled = await location.requestService();
-        if (!serviceEnabled) {
-          debugPrint("Location service not enabled");
-          _permissionsGranted = false;
-          _lastPermissionCheck = DateTime.now();
+      // 1. First check if location is already granted
+      bool locationAlreadyGranted = await Permission.locationWhenInUse.isGranted;
+      debugPrint("Location already granted: $locationAlreadyGranted");
+      
+      if (!locationAlreadyGranted) {
+        // Request location permission (required for all Android versions)
+        debugPrint("Requesting location permission...");
+        var locationStatus = await Permission.locationWhenInUse.request();
+        debugPrint("Location permission result: ${locationStatus.name}");
+        
+        if (!locationStatus.isGranted) {
+          debugPrint("Location permission not granted - aborting");
           return false;
         }
       }
 
-      debugPrint("Location: ${results[0].isGranted}");
-      debugPrint("Bluetooth Advertise: ${results[1].isGranted}");
-      debugPrint("Bluetooth Connect: ${results[2].isGranted}");
-      debugPrint("Bluetooth Scan: ${results[3].isGranted}");
+      // 2. Check if location service is enabled BEFORE requesting other permissions
+      debugPrint("Checking location service...");
+      loc.Location location = loc.Location();
+      bool serviceEnabled = await location.serviceEnabled();
+      debugPrint("Location service enabled: $serviceEnabled");
+      
+      if (!serviceEnabled) {
+        debugPrint("Requesting location service...");
+        serviceEnabled = await location.requestService();
+        debugPrint("Location service request result: $serviceEnabled");
+        
+        if (!serviceEnabled) {
+          debugPrint("Location service not enabled - aborting");
+          return false;
+        }
+      }
 
-      _permissionsGranted = true;
-      _lastPermissionCheck = DateTime.now();
+      // 3. Check which Bluetooth permissions are already granted
+      bool btAdvertiseGranted = await Permission.bluetoothAdvertise.isGranted;
+      bool btConnectGranted = await Permission.bluetoothConnect.isGranted;
+      bool btScanGranted = await Permission.bluetoothScan.isGranted;
+      bool nearbyWifiGranted = await Permission.nearbyWifiDevices.isGranted;
+      
+      debugPrint("Current Bluetooth Advertise: $btAdvertiseGranted");
+      debugPrint("Current Bluetooth Connect: $btConnectGranted");
+      debugPrint("Current Bluetooth Scan: $btScanGranted");
+      debugPrint("Current Nearby WiFi: $nearbyWifiGranted");
+
+      // 4. Request Bluetooth permissions one by one only if not already granted
+      // Using a short delay between requests to prevent system dialog conflicts
+      
+      if (!btAdvertiseGranted) {
+        debugPrint("Requesting Bluetooth Advertise...");
+        await Permission.bluetoothAdvertise.request();
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      
+      if (!btConnectGranted) {
+        debugPrint("Requesting Bluetooth Connect...");
+        await Permission.bluetoothConnect.request();
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      
+      if (!btScanGranted) {
+        debugPrint("Requesting Bluetooth Scan...");
+        await Permission.bluetoothScan.request();
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+
+      if (!nearbyWifiGranted) {
+        debugPrint("Requesting Nearby WiFi Devices...");
+        await Permission.nearbyWifiDevices.request();
+      }
+
+      // 5. Final verification
+      bool finalLocationGranted = await Permission.locationWhenInUse.isGranted;
+      bool finalBtAdvertise = await Permission.bluetoothAdvertise.isGranted;
+      bool finalBtConnect = await Permission.bluetoothConnect.isGranted;
+      bool finalBtScan = await Permission.bluetoothScan.isGranted;
+
+      debugPrint("=== Final Permission Status ===");
+      debugPrint("Location: $finalLocationGranted");
+      debugPrint("Bluetooth Advertise: $finalBtAdvertise");
+      debugPrint("Bluetooth Connect: $finalBtConnect");
+      debugPrint("Bluetooth Scan: $finalBtScan");
+
+      // Location is mandatory, Bluetooth is needed for nearby connections
+      if (!finalLocationGranted) {
+        debugPrint("Location permission missing - cannot proceed");
+        return false;
+      }
+
+      debugPrint("Permissions check complete - proceeding");
       return true;
     } catch (e) {
       debugPrint("Error checking permissions: $e");
-      _permissionsGranted = false;
-      _lastPermissionCheck = DateTime.now();
       return false;
     }
-  }
-  
-  // Quick permission check (uses cache, doesn't request)
-  Future<bool> hasPermissions() async {
-    if (_permissionsGranted == true && 
-        _lastPermissionCheck != null &&
-        DateTime.now().difference(_lastPermissionCheck!) < _permissionCacheDuration) {
-      return true;
-    }
-    
-    // Quick check without requesting
-    final locationGranted = await Permission.locationWhenInUse.isGranted;
-    return locationGranted;
   }
 
   // Start advertising (Host creates a room)
@@ -300,17 +325,31 @@ class NearbyConnectionsService {
       
       if (specificEndpointId != null) {
         // Send to specific endpoint
+        debugPrint("Sending message to specific endpoint: $specificEndpointId");
         await _nearby.sendBytesPayload(specificEndpointId, bytes);
-        debugPrint("Message sent to $specificEndpointId: $message");
+        debugPrint("Message sent to $specificEndpointId (${bytes.length} bytes)");
       } else {
         // Send to all connected endpoints
+        if (connectedEndpoints.isEmpty) {
+          final error = "No connected endpoints available";
+          debugPrint("ERROR: $error - Cannot send message!");
+          debugPrint("Connected endpoints map is empty.");
+          throw Exception(error);
+        }
+        
+        debugPrint("Sending message to ${connectedEndpoints.length} connected endpoint(s)");
         for (String endpointId in connectedEndpoints.keys) {
-          await _nearby.sendBytesPayload(endpointId, bytes);
-          debugPrint("Message sent to $endpointId: $message");
+          try {
+            await _nearby.sendBytesPayload(endpointId, bytes);
+            debugPrint("✓ Message sent to $endpointId (${bytes.length} bytes)");
+          } catch (e) {
+            debugPrint("✗ Failed to send to $endpointId: $e");
+          }
         }
       }
     } catch (e) {
       debugPrint("Error sending message: $e");
+      rethrow;
     }
   }
 
