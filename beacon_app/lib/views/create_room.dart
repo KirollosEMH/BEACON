@@ -51,28 +51,44 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
     final roomViewModel = context.read<RoomViewModel>();
     
-    bool success = await roomViewModel.createRoom(
-      _roomNameController.text.trim(),
-      userViewModel.user!.name,
-      userViewModel.user!.primaryPhone,
-    );
+    try {
+      // Add a timeout to prevent infinite waiting
+      bool success = await roomViewModel.createRoom(
+        _roomNameController.text.trim(),
+        userViewModel.user!.name,
+        userViewModel.user!.primaryPhone,
+      ).timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          debugPrint("Create room timed out");
+          return false;
+        },
+      );
 
-    setState(() {
-      _isCreating = false;
-    });
-
-    if (success) {
       if (!mounted) return;
       
-      // Navigate to room chat
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const RoomChatScreen(),
-        ),
-      );
-    } else {
-      _showSnackBar("Failed to create room. Please check permissions.");
+      setState(() {
+        _isCreating = false;
+      });
+
+      if (success) {
+        // Navigate to room chat
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const RoomChatScreen(),
+          ),
+        );
+      } else {
+        _showSnackBar("Failed to create room. Please check permissions and try again.");
+      }
+    } catch (e) {
+      debugPrint("Error creating room: $e");
+      if (!mounted) return;
+      setState(() {
+        _isCreating = false;
+      });
+      _showSnackBar("Error creating room. Please try again.");
     }
   }
 
