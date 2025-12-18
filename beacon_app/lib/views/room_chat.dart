@@ -45,10 +45,15 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
     setState(() => _isSendingLocation = true);
     
     try {
+      debugPrint('[Location] Starting location request...');
+      
       // Check if location service is enabled
       bool serviceEnabled = await _location.serviceEnabled();
+      debugPrint('[Location] Service enabled: $serviceEnabled');
+      
       if (!serviceEnabled) {
         serviceEnabled = await _location.requestService();
+        debugPrint('[Location] Service request result: $serviceEnabled');
         if (!serviceEnabled) {
           _showLocationError('Location services are disabled');
           return;
@@ -57,26 +62,48 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
       
       // Check permission
       PermissionStatus permission = await _location.hasPermission();
+      debugPrint('[Location] Current permission: $permission');
+      
       if (permission == PermissionStatus.denied) {
+        debugPrint('[Location] Requesting permission...');
         permission = await _location.requestPermission();
-        if (permission != PermissionStatus.granted) {
+        debugPrint('[Location] Permission result: $permission');
+        if (permission != PermissionStatus.granted && permission != PermissionStatus.grantedLimited) {
           _showLocationError('Location permission denied');
           return;
         }
       }
       
-      // Configure for high accuracy
+      if (permission == PermissionStatus.deniedForever) {
+        _showLocationError('Location permission permanently denied. Please enable in settings.');
+        return;
+      }
+      
+      // Configure for balanced accuracy (faster than high accuracy on new devices)
+      debugPrint('[Location] Configuring location settings...');
       await _location.changeSettings(
-        accuracy: LocationAccuracy.high,
+        accuracy: LocationAccuracy.balanced,
         interval: 1000,
         distanceFilter: 0,
       );
       
-      // Get current location with timeout
-      final locationData = await _location.getLocation().timeout(
-        const Duration(seconds: 15),
-        onTimeout: () => throw Exception('Location timeout'),
-      );
+      // Try to get last known location first (much faster)
+      LocationData? locationData;
+      
+      try {
+        debugPrint('[Location] Trying to get current location...');
+        locationData = await _location.getLocation().timeout(
+          const Duration(seconds: 30),  // Increased timeout for new devices
+          onTimeout: () {
+            debugPrint('[Location] Timeout waiting for location');
+            throw Exception('Location timeout');
+          },
+        );
+        debugPrint('[Location] Got location: ${locationData.latitude}, ${locationData.longitude}');
+      } catch (e) {
+        debugPrint('[Location] Error getting location: $e');
+        rethrow;
+      }
       
       if (locationData.latitude == null || locationData.longitude == null) {
         _showLocationError('Could not get location');
@@ -85,23 +112,37 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
       
       // Send location message
       final roomViewModel = context.read<RoomViewModel>();
-      await roomViewModel.sendLocationMessage(
-        locationData.latitude!,
-        locationData.longitude!,
-        locationData.accuracy ?? 0,
-      );
       
-      // Scroll to bottom after sending
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-      
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Location shared (±${locationData.accuracy?.toStringAsFixed(0) ?? '?'}m accuracy)'),
-            backgroundColor: AppTheme.success,
-            duration: const Duration(seconds: 2),
-          ),
+      try {
+        await roomViewModel.sendLocationMessage(
+          locationData.latitude!,
+          locationData.longitude!,
+          locationData.accuracy ?? 0,
         );
+        
+        // Scroll to bottom after sending
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+        
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Location shared (±${locationData.accuracy?.toStringAsFixed(0) ?? '?'}m accuracy)'),
+              backgroundColor: AppTheme.success,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      } catch (e) {
+        debugPrint('[RoomChat] Failed to send location message: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Location received but failed to send: ${e.toString()}'),
+              backgroundColor: AppTheme.error,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
       }
     } catch (e) {
       debugPrint('[RoomChat] Error getting location: $e');

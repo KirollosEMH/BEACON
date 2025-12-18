@@ -17,6 +17,7 @@ class ResourceModel {
   final String? category; // 'medical', 'shelter', 'food'
   final String? description;
   final String? responseStatus; // 'pending', 'accepted', 'rejected', 'fulfilled'
+  final String? requestId; // For offers: links to the original request they're responding to
 
   ResourceModel({
     this.id,
@@ -33,6 +34,7 @@ class ResourceModel {
     this.category,
     this.description,
     this.responseStatus,
+    this.requestId,
   });
 
   /// Converts resource object to Map for database storage
@@ -52,6 +54,7 @@ class ResourceModel {
       'category': category,
       'description': description,
       'responseStatus': responseStatus,
+      'requestId': requestId,
     };
   }
 
@@ -72,6 +75,7 @@ class ResourceModel {
       category: map['category'] as String?,
       description: map['description'] as String?,
       responseStatus: map['responseStatus'] as String?,
+      requestId: map['requestId'] as String?,
     );
   }
   
@@ -92,6 +96,7 @@ class ResourceModel {
       category: json['category'] as String?,
       description: json['description'] as String?,
       responseStatus: json['responseStatus'] as String?,
+      requestId: json['requestId'] as String?,
     );
   }
   
@@ -114,6 +119,7 @@ class ResourceModel {
     String? category,
     String? description,
     String? responseStatus,
+    String? requestId,
   }) {
     return ResourceModel(
       id: id ?? this.id,
@@ -130,6 +136,7 @@ class ResourceModel {
       category: category ?? this.category,
       description: description ?? this.description,
       responseStatus: responseStatus ?? this.responseStatus,
+      requestId: requestId ?? this.requestId,
     );
   }
 
