@@ -82,7 +82,7 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
       // Configure for balanced accuracy (faster than high accuracy on new devices)
       debugPrint('[Location] Configuring location settings...');
       await _location.changeSettings(
-        accuracy: LocationAccuracy.balanced,
+        accuracy: LocationAccuracy.high,
         interval: 1000,
         distanceFilter: 0,
       );

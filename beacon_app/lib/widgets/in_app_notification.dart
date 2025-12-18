@@ -493,7 +493,7 @@ class InAppNotificationService {
   }) {
     show(
       context,
-      title: '✅ Resource Accepted',
+      title: 'Resource Accepted',
       message: '$accepterName accepted your $resource offer',
       type: InAppNotificationType.resourceAccepted,
       onTap: onTap,
@@ -522,7 +522,7 @@ class InAppNotificationService {
   }) {
     show(
       context,
-      title: '✅ Joined Room',
+      title: 'Joined Room',
       message: 'You have been accepted to join $roomName',
       type: InAppNotificationType.joinAccepted,
       onTap: onTap,

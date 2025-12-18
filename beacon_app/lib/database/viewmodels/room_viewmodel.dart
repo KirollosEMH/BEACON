@@ -186,6 +186,69 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, ConnectionInfo> get pendingConnections => Map.unmodifiable(_pendingConnections);
   Map<String, String> get discoveredEndpoints => Map.unmodifiable(_discoveredEndpoints);
 
+  // Get offers for a specific request
+  List<ResourceModel> getOffersForRequest(String requestId) {
+    debugPrint("[Get Offers] Looking for offers with requestId: $requestId");
+    debugPrint("[Get Offers] Total offers in list: ${_offeredResources.length}");
+    for (var offer in _offeredResources) {
+      debugPrint("[Get Offers] - Offer: ${offer.item} (requestId: ${offer.requestId})");
+    }
+    final matches = _offeredResources.where((offer) => offer.requestId == requestId).toList();
+    debugPrint("[Get Offers] Found ${matches.length} matching offers");
+    return matches;
+  }
+
+  // Accept an offer for a request
+  Future<void> acceptOffer(ResourceModel offer, ResourceModel request) async {
+    if (_isRoomClosed) return;
+
+    try {
+      debugPrint("[Accept Offer] Accepting offer from ${offer.deviceName} for request ${request.item}");
+      
+      // Remove the request from the list
+      _requestedResources.removeWhere((r) => 
+        r.deviceId == request.deviceId && 
+        r.timestamp == request.timestamp
+      );
+      
+      // Mark the offer as accepted
+      final offerIndex = _offeredResources.indexWhere((o) => 
+        o.deviceId == offer.deviceId && 
+        o.timestamp == offer.timestamp
+      );
+      
+      if (offerIndex != -1) {
+        _offeredResources[offerIndex] = offer.copyWith(responseStatus: 'accepted');
+      }
+      
+      notifyListeners();
+      
+      // Send acceptance message to the room chat
+      _addSystemMessage(
+        "${_currentUserName} accepted ${offer.deviceName}'s offer for ${request.item}"
+      );
+      
+      // Broadcast the acceptance to all participants
+      Map<String, dynamic> acceptanceData = {
+        'type': 'offer_accepted',
+        'offerId': offer.timestamp,
+        'offerDeviceId': offer.deviceId,
+        'requestId': request.timestamp,
+        'requestDeviceId': request.deviceId,
+        'acceptedBy': _currentUserName,
+        'item': request.item,
+      };
+      
+      String acceptanceJson = json.encode(acceptanceData);
+      await _nearbyService.sendMessage("OFFER_ACCEPTED:$acceptanceJson");
+      
+      debugPrint("[Accept Offer] Acceptance broadcasted successfully");
+    } catch (e) {
+      debugPrint("[Accept Offer] Error accepting offer: $e");
+      rethrow;
+    }
+  }
+
   // Initialize service callbacks
   void _initializeCallbacks() {
     _nearbyService.onPayloadReceived = (endpointId, bytes) {
@@ -205,10 +268,9 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       if (!_isInitialized) {
         WidgetsFlutterBinding.ensureInitialized();
         WidgetsBinding.instance.addObserver(this);
-        // Initialize notification service in background (don't wait)
-        _notificationService.initialize().then((_) {
-          _notificationService.requestPermissions();
-        });
+        // Initialize notification service but DON'T request permissions yet
+        // to avoid conflicting with nearby connection permissions
+        _notificationService.initialize();
         _isInitialized = true;
       }
       
@@ -239,6 +301,11 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
         );
         _currentRoomHistoryId = await _roomHistoryRepository.saveRoomJoin(roomHistory);
         debugPrint("[DB] Room creation saved to history");
+        
+        // NOW request notification permissions (after nearby permissions are done)
+        Future.delayed(const Duration(milliseconds: 500), () {
+          _notificationService.requestPermissions();
+        });
       }
 
       notifyListeners();
@@ -258,10 +325,9 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       if (!_isInitialized) {
         WidgetsFlutterBinding.ensureInitialized();
         WidgetsBinding.instance.addObserver(this);
-        // Initialize notification service in background (don't wait)
-        _notificationService.initialize().then((_) {
-          _notificationService.requestPermissions();
-        });
+        // Initialize notification service but DON'T request permissions yet
+        // to avoid conflicting with nearby connection permissions
+        _notificationService.initialize();
         _isInitialized = true;
       }
       
@@ -287,6 +353,14 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       );
 
       debugPrint('[Discovery] Started: $success');
+      
+      if (success) {
+        // NOW request notification permissions (after nearby permissions are done)
+        Future.delayed(const Duration(milliseconds: 500), () {
+          _notificationService.requestPermissions();
+        });
+      }
+      
       notifyListeners();
       return success;
     } catch (e) {
@@ -669,14 +743,14 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
           // Create notification for the guest who was accepted
           _notificationViewModel?.createNotification(
             DateTime.now().millisecondsSinceEpoch.toString(),
-            '✅ Joined Room',
+            'Joined Room',
             'You have been accepted to join $roomName',
             NotificationType.info,
           );
           
           // Show in-app notification
           _showInAppNotification(
-            title: '✅ Joined Room',
+            title: 'Joined Room',
             message: 'You have been accepted to join $roomName',
             type: InAppNotificationType.joinAccepted,
           );
@@ -771,6 +845,7 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
           category: resourceData['category'],
           description: resourceData['description'],
           responseStatus: 'pending',
+          requestId: resourceData['requestId'], // Parse requestId for linking offers to requests
         );
         
         // Handle resource quantity update
@@ -847,14 +922,14 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
             // Create notification for the offerer
             _notificationViewModel?.createNotification(
               DateTime.now().millisecondsSinceEpoch.toString(),
-              '✅ Resource Accepted',
+              'Resource Accepted',
               '$acceptedBy accepted your $resourceType offer',
               NotificationType.info,
             );
             
             // Show in-app notification
             _showInAppNotification(
-              title: '✅ Resource Accepted',
+              title: 'Resource Accepted',
               message: '$acceptedBy accepted your $resourceType offer',
               type: InAppNotificationType.resourceAccepted,
             );
@@ -880,6 +955,7 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
         
         // Store the resource
         if (resourceType == 'RESOURCE_OFFER') {
+          debugPrint("[Resource Received] Adding OFFER to list: $item (requestId: ${resource.requestId})");
           _offeredResources.add(resource);
           _addSystemMessage("$deviceName offered: $item");
           
@@ -890,6 +966,7 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
             type: InAppNotificationType.resourceOffer,
           );
         } else if (resourceType == 'RESOURCE_REQUEST') {
+          debugPrint("[Resource Received] Adding REQUEST to list: $item (timestamp: ${resource.timestamp})");
           _requestedResources.add(resource);
           _addSystemMessage("$deviceName requested: $item");
           
@@ -912,6 +989,36 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
             roomName: _roomName ?? 'Room',
           );
         }
+        
+        // If host, broadcast to other participants
+        if (_isHost) {
+          _broadcastMessageToOthers(endpointId, bytes);
+        }
+        
+        notifyListeners();
+        return;
+      }
+
+      // Check if it's an offer acceptance
+      if (messageText.startsWith("OFFER_ACCEPTED:")) {
+        String acceptanceJson = messageText.substring(15);
+        Map<String, dynamic> acceptanceData = json.decode(acceptanceJson);
+        
+        String requestId = acceptanceData['requestId'] ?? '';
+        String requestDeviceId = acceptanceData['requestDeviceId'] ?? '';
+        String acceptedBy = acceptanceData['acceptedBy'] ?? 'Someone';
+        String item = acceptanceData['item'] ?? 'resource';
+        
+        debugPrint("[Offer Accepted] Received acceptance notification for request $requestId");
+        
+        // Remove the accepted request from the list
+        _requestedResources.removeWhere((r) => 
+          r.deviceId == requestDeviceId && 
+          r.timestamp == requestId
+        );
+        
+        // Add system message
+        _addSystemMessage("$acceptedBy accepted an offer for $item");
         
         // If host, broadcast to other participants
         if (_isHost) {
@@ -1045,6 +1152,8 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
         debugPrint("[DB] Sent message saved to chat history");
       }
 
+      // Send to network only if there are connected endpoints
+      
       // Prepare message payload
       Map<String, dynamic> messageData = {
         'senderId': message.senderId,
@@ -1192,10 +1301,22 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // Send location message
   Future<void> sendLocationMessage(double latitude, double longitude, double accuracy) async {
-    if (_isRoomClosed) return;
+    if (_isRoomClosed) {
+      debugPrint("Cannot send location: room is closed");
+      throw Exception("Room is closed");
+    }
+    
+    if (!_isRoomActive) {
+      debugPrint("Cannot send location: room is not active");
+      throw Exception("Room is not active");
+    }
 
     try {
       final timestamp = DateTime.now();
+      
+      debugPrint("[Location] Preparing to send location: $latitude, $longitude");
+      debugPrint("[Location] Connected devices in ViewModel: ${_connectedDevices.length}");
+      debugPrint("[Location] Connected endpoints in Service: ${_nearbyService.connectedEndpoints.length}");
       
       // Create location message
       ChatMessage message = ChatMessage(
@@ -1229,6 +1350,8 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
         debugPrint("[DB] Location message saved to chat history");
       }
 
+      // Send to network only if there are connected endpoints
+      
       // Prepare location message payload
       Map<String, dynamic> messageData = {
         'type': 'location',
@@ -1242,10 +1365,12 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       };
 
       String messageJson = json.encode(messageData);
+      debugPrint("[Location] Sending location message to nearby devices...");
       await _nearbyService.sendMessage("LOCATION:$messageJson");
-      debugPrint("Location message sent: $latitude, $longitude (±${accuracy}m)");
+      debugPrint("[Location] Location message sent successfully: $latitude, $longitude (±${accuracy}m)");
     } catch (e) {
-      debugPrint("Error sending location message: $e");
+      debugPrint("[Location] Error sending location message: $e");
+      rethrow;
     }
   }
 
@@ -1401,6 +1526,8 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await _savedResourceRepository.saveResource(savedResource);
       debugPrint("[DB] Resource offer saved to database");
       
+      
+      
       // Prepare and send network message
       Map<String, dynamic> resourceData = {
         'type': 'RESOURCE_OFFER',
@@ -1479,6 +1606,9 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await _savedResourceRepository.saveResource(savedResource);
       debugPrint("[DB] Resource request saved to database");
       
+      // Send to network only if there are connected endpoints
+      
+      
       // Prepare and send network message
       Map<String, dynamic> resourceData = {
         'type': 'RESOURCE_REQUEST',
@@ -1513,6 +1643,9 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
     try {
       // Remove from local list
       _offeredResources.removeWhere((r) => r.id == resource.id);
+      notifyListeners();
+      
+      // Send to network only if there are connected endpoints
       
       // Broadcast deletion message - use the resource's original deviceId for proper matching
       Map<String, dynamic> deleteData = {
@@ -1534,7 +1667,6 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await _nearbyService.sendMessage("SYSTEM:$deleteMessage");
       _addSystemMessage(deleteMessage);
       
-      notifyListeners();
       debugPrint("Resource offer deleted: ${resource.item ?? resource.type}");
     } catch (e) {
       debugPrint("Error deleting resource offer: $e");
@@ -1551,6 +1683,9 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
     try {
       // Remove from local list
       _requestedResources.removeWhere((r) => r.id == resource.id);
+      notifyListeners();
+      
+      
       
       // Broadcast deletion message - use the resource's original deviceId for proper matching
       Map<String, dynamic> deleteData = {
@@ -1572,7 +1707,6 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await _nearbyService.sendMessage("SYSTEM:$deleteMessage");
       _addSystemMessage(deleteMessage);
       
-      notifyListeners();
       debugPrint("Resource request deleted: ${resource.item ?? resource.type}");
     } catch (e) {
       debugPrint("Error deleting resource request: $e");
@@ -1614,6 +1748,10 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
           _offeredResources.removeAt(index);
         }
         
+        notifyListeners();
+        
+        
+        
         // Broadcast quantity update to all participants
         Map<String, dynamic> updateData = {
           'type': 'RESOURCE_UPDATE',
@@ -1653,19 +1791,77 @@ class RoomViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // Offer help for resource request
-  Future<void> offerHelpForRequest(ResourceModel resource) async {
+  Future<void> offerHelpForRequest(ResourceModel request) async {
     if (_isRoomClosed || !_isRoomActive) {
       throw Exception('Room is not active');
     }
 
     try {
+      final timestamp = DateTime.now();
+      final resourceId = timestamp.millisecondsSinceEpoch;
+      
+      // Create ResourceModel for the offer, linking it to the request
+      final offer = ResourceModel(
+        id: resourceId,
+        type: request.type,
+        quantity: request.quantity,
+        status: 'active',
+        timestamp: timestamp.toIso8601String(),
+        deviceId: _currentUserId,
+        deviceName: _currentUserName,
+        senderPhoneNumber: _currentUserPhoneNumber,
+        category: request.category,
+        item: request.item,
+        description: 'Offering to help with ${request.item}',
+        requestId: '${request.timestamp}', // Link to original request
+      );
+      
+      // Add to local list
+      _offeredResources.add(offer);
+      debugPrint("[Offer Help] Added offer to local list (requestId: ${offer.requestId})");
+      notifyListeners();
+      
+      // Save to database
+      final savedResource = SavedResourceModel(
+        roomId: _currentUserId,
+        type: 'offer',
+        category: request.category ?? 'other',
+        item: request.item ?? request.type,
+        quantity: request.quantity,
+        description: offer.description,
+        ownerName: _currentUserName!,
+        ownerPhone: _currentUserPhoneNumber,
+        status: 'active',
+        timestamp: timestamp,
+      );
+      await _savedResourceRepository.saveResource(savedResource);
+      debugPrint("[DB] Help offer saved to database");
+      
+      
+      // Prepare and send network message
+      Map<String, dynamic> resourceData = {
+        'type': 'RESOURCE_OFFER',
+        'resourceId': resourceId,
+        'deviceId': _currentUserId!,
+        'deviceName': _currentUserName!,
+        'senderPhoneNumber': _currentUserPhoneNumber!,
+        'category': request.category,
+        'item': request.item,
+        'quantity': request.quantity,
+        'description': offer.description,
+        'timestamp': timestamp.toIso8601String(),
+        'requestId': '${request.timestamp}', // Include requestId for linking
+      };
+
+      String resourceJson = json.encode(resourceData);
+      await _nearbyService.sendMessage("RESOURCE:$resourceJson");
+      
       // Send system message
-      String helpMessage = "$_currentUserName offered to help with ${resource.type} request from ${resource.deviceName}";
+      String helpMessage = "$_currentUserName offered to help with ${request.item} request from ${request.deviceName}";
       await _nearbyService.sendMessage("SYSTEM:$helpMessage");
       _addSystemMessage(helpMessage);
       
-      notifyListeners();
-      debugPrint("Help offered for resource request: ${resource.type}");
+      debugPrint("Help offered for resource request: ${request.item} (requestId: ${request.timestamp})");
     } catch (e) {
       debugPrint("Error offering help: $e");
       rethrow;

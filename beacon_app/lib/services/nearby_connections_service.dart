@@ -331,10 +331,8 @@ class NearbyConnectionsService {
       } else {
         // Send to all connected endpoints
         if (connectedEndpoints.isEmpty) {
-          final error = "No connected endpoints available";
-          debugPrint("ERROR: $error - Cannot send message!");
-          debugPrint("Connected endpoints map is empty.");
-          throw Exception(error);
+          debugPrint("No connected endpoints - message not sent (this is normal when alone in room)");
+          return;
         }
         
         debugPrint("Sending message to ${connectedEndpoints.length} connected endpoint(s)");

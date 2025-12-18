@@ -210,15 +210,62 @@ class _MyRequestsTab extends StatelessWidget {
           itemCount: reversedRequests.length,
           itemBuilder: (context, index) {
             final resource = reversedRequests[index];
-            return _MyResourceCard(
+            final offers = roomViewModel.getOffersForRequest(resource.timestamp);
+            
+            return _MyRequestCardWithOffers(
               resource: resource,
-              isOffer: false,
+              offers: offers,
               onDelete: () => _deleteRequest(context, roomViewModel, resource),
+              onAcceptOffer: (offer) => _acceptOffer(context, roomViewModel, offer, resource),
             );
           },
         );
       },
     );
+  }
+
+  Future<void> _acceptOffer(BuildContext context, RoomViewModel roomViewModel, ResourceModel offer, ResourceModel request) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Accept Offer'),
+        content: Text('Accept ${offer.deviceName}\'s offer for ${request.item ?? request.type}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.success),
+            child: const Text('Accept'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      try {
+        await roomViewModel.acceptOffer(offer, request);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Offer accepted! A message has been sent to the room.'),
+              backgroundColor: AppTheme.success,
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to accept offer: $e'),
+              backgroundColor: AppTheme.error,
+            ),
+          );
+        }
+      }
+    }
   }
 
   Future<void> _deleteRequest(BuildContext context, RoomViewModel roomViewModel, ResourceModel resource) async {
@@ -443,5 +490,298 @@ class _MyResourceCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// Widget for request card with offers
+class _MyRequestCardWithOffers extends StatefulWidget {
+  final ResourceModel resource;
+  final List<ResourceModel> offers;
+  final VoidCallback onDelete;
+  final Function(ResourceModel) onAcceptOffer;
+
+  const _MyRequestCardWithOffers({
+    required this.resource,
+    required this.offers,
+    required this.onDelete,
+    required this.onAcceptOffer,
+  });
+
+  @override
+  State<_MyRequestCardWithOffers> createState() => _MyRequestCardWithOffersState();
+}
+
+class _MyRequestCardWithOffersState extends State<_MyRequestCardWithOffers> {
+  bool _showingOffers = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final categoryColor = _getCategoryColor();
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppTheme.spaceLg),
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spaceLg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header with icon, item name, and delete button
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.spaceMd),
+                  decoration: BoxDecoration(
+                    color: categoryColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  ),
+                  child: Icon(
+                    _getCategoryIcon(),
+                    color: categoryColor,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: AppTheme.spaceMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (widget.resource.item != null && widget.resource.item!.isNotEmpty)
+                        Text(
+                          widget.resource.item!,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Quantity: ${widget.resource.quantity}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete, color: AppTheme.error),
+                  onPressed: widget.onDelete,
+                  tooltip: 'Delete',
+                ),
+              ],
+            ),
+
+            const SizedBox(height: AppTheme.spaceMd),
+
+            // Category badge
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spaceMd,
+                vertical: AppTheme.spaceXs,
+              ),
+              decoration: BoxDecoration(
+                color: categoryColor,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                widget.resource.category?.toUpperCase() ?? 'OTHER',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.white,
+                ),
+              ),
+            ),
+
+            if (widget.resource.description != null && widget.resource.description!.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.spaceMd),
+              Text(
+                widget.resource.description!,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.textPrimary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+
+            // Offers section
+            if (widget.offers.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.spaceMd),
+              const Divider(),
+              const SizedBox(height: AppTheme.spaceSm),
+              
+              // Offers header with count
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.volunteer_activism, size: 20, color: AppTheme.success),
+                      const SizedBox(width: AppTheme.spaceXs),
+                      Text(
+                        '${widget.offers.length} ${widget.offers.length == 1 ? 'Offer' : 'Offers'}',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _showingOffers = !_showingOffers),
+                    icon: Icon(
+                      _showingOffers ? Icons.expand_less : Icons.expand_more,
+                      size: 20,
+                    ),
+                    label: Text(_showingOffers ? 'Hide' : 'Show All'),
+                    style: TextButton.styleFrom(foregroundColor: AppTheme.primaryRed),
+                  ),
+                ],
+              ),
+
+              // Show offers when expanded
+              if (_showingOffers) ...[
+                const SizedBox(height: AppTheme.spaceSm),
+                ...widget.offers.map((offer) => _buildOfferCard(offer)),
+              ],
+            ] else ...[
+              const SizedBox(height: AppTheme.spaceMd),
+              const Divider(),
+              const SizedBox(height: AppTheme.spaceSm),
+              Row(
+                children: [
+                  Icon(Icons.hourglass_empty, size: 18, color: AppTheme.mediumGray),
+                  const SizedBox(width: AppTheme.spaceXs),
+                  Text(
+                    'No offers yet',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.mediumGray,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOfferCard(ResourceModel offer) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppTheme.spaceSm),
+      padding: const EdgeInsets.all(AppTheme.spaceMd),
+      decoration: BoxDecoration(
+        color: AppTheme.success.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        border: Border.all(color: AppTheme.success.withOpacity(0.3)),
+      ),
+      child: Row(
+        children: [
+          // Offer provider icon
+          Container(
+            padding: const EdgeInsets.all(AppTheme.spaceSm),
+            decoration: BoxDecoration(
+              color: AppTheme.success,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.person,
+              color: AppTheme.white,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: AppTheme.spaceMd),
+          
+          // Offer details
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  offer.deviceName ?? 'Unknown',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                if (offer.description != null && offer.description!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      offer.description!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          
+          // Accept button
+          ElevatedButton(
+            onPressed: () => widget.onAcceptOffer(offer),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.success,
+              foregroundColor: AppTheme.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spaceMd,
+                vertical: AppTheme.spaceSm,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              ),
+            ),
+            child: const Text(
+              'Accept',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _getCategoryColor() {
+    switch (widget.resource.category?.toLowerCase()) {
+      case 'medical':
+        return AppTheme.error;
+      case 'food':
+        return AppTheme.success;
+      case 'shelter':
+        return AppTheme.info;
+      case 'communication':
+        return AppTheme.warning;
+      default:
+        return AppTheme.mediumGray;
+    }
+  }
+
+  IconData _getCategoryIcon() {
+    switch (widget.resource.category?.toLowerCase()) {
+      case 'medical':
+        return Icons.medical_services;
+      case 'food':
+        return Icons.restaurant;
+      case 'shelter':
+        return Icons.home;
+      case 'communication':
+        return Icons.phone;
+      default:
+        return Icons.category;
+    }
   }
 }
