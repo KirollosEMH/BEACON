@@ -8,6 +8,7 @@ import '../views/create_room.dart';
 import '../views/debug_database.dart';
 import '../views/my_resources_screen.dart';
 import '../views/available_resources_screen.dart';
+import '../views/network.dart';
 import '../services/voice_command_service.dart';
 import '../widgets/voice_command_dialog.dart';
 import '../database/viewmodels/room_viewmodel.dart';
@@ -336,22 +337,20 @@ class BottomNavBar extends StatelessWidget {
         
       case 'join_room':
         _showFeedback(context, 'Opening Join Room');
-        // Navigate to landing page where join room is available
-        Navigator.pushReplacement(
+        // Get user info from RoomViewModel or use defaults
+        final userName = roomVM.currentUserName ?? 'User';
+        final phoneNumber = ''; // Phone number not exposed in public API
+        
+        // Navigate to NetworkScreen to discover and join rooms
+        Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => const LandingPage()),
+          MaterialPageRoute(
+            builder: (context) => NetworkScreen(
+              userName: userName,
+              phoneNumber: phoneNumber,
+            ),
+          ),
         );
-        // Show a snackbar hint
-        Future.delayed(const Duration(milliseconds: 500), () {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Tap "Join Room" to discover available rooms'),
-                duration: Duration(seconds: 3),
-              ),
-            );
-          }
-        });
         break;
         
       case 'leave_room':
