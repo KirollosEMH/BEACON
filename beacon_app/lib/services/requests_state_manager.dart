@@ -1,5 +1,5 @@
 import 'dart:async';
-import '../models/resource_request.dart';
+import '../database/models/resource_request.dart';
 
 /// Shared state manager for resource requests across the app
 /// This ensures requests made in one place appear immediately everywhere

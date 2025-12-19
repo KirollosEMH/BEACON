@@ -1,5 +1,5 @@
 import 'dart:async';
-import '../models/resource_request.dart';
+import '../database/models/resource_request.dart';
 
 /// Service for managing resource requests with real-time updates
 /// This demonstrates how to integrate with a backend API

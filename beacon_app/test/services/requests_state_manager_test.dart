@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:beacon_app/services/requests_state_manager.dart';
-import 'package:beacon_app/models/resource_request.dart';
+import 'package:beacon_app/database/models/resource_request.dart';
 
 void main() {
   group('RequestsStateManager Tests', () {
