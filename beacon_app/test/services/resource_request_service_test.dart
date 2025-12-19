@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:beacon_app/services/resource_request_service.dart';
-import 'package:beacon_app/models/resource_request.dart';
+import 'package:beacon_app/database/models/resource_request.dart';
 
 void main() {
   group('ResourceRequestService Tests', () {
