@@ -407,7 +407,7 @@ Before you begin, ensure you have the following installed:
 
 1. **Clone the Repository**
    ```bash
-   git clone https://github.com/yourusername/BEACON.git
+   git clone https://github.com/Seif-Yasser-Ahmed/BEACON.git
    cd BEACON/beacon_app
    ```
 
@@ -681,7 +681,6 @@ SOFTWARE.
 For questions, feedback, or support:
 
 - **GitHub Issues**: [Report bugs or request features](https://github.com/Seif-Yasser-Ahmed/BEACON/issues)
-- **Discussions**: [Join community discussions](https://github.com/Seif-Yasser-Ahmed/BEACON/discussions)
 - **Email**: seiffyasserr@gmail.com
 
 ---
@@ -693,3 +692,4 @@ For questions, feedback, or support:
 [⬆ Back to Top](#beacon---disaster-response-communication-app)
 
 </div>
+
