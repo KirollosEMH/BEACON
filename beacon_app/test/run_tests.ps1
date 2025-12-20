@@ -249,7 +249,20 @@ if ($result.ExitCode -eq 0) {
 Write-Warning "[STEP 4] Checking for connected devices..."
 $result = Invoke-Command-Logged -Command "adb devices" -LogFile $LogFile
 
-if ($result.Output -match "device" -and $result.ExitCode -eq 0) {
+# Check for actual device entries (not just the header "List of devices attached")
+# Device lines look like: "emulator-5554	device" or "XXXXXX	device"
+$deviceConnected = $false
+$lines = $result.Output -split "`n"
+foreach ($line in $lines) {
+    $line = $line.Trim()
+    # Skip empty lines and the header line
+    if ($line -and $line -notmatch "^List of devices" -and $line -match "^\S+\s+(device|emulator)$") {
+        $deviceConnected = $true
+        break
+    }
+}
+
+if ($deviceConnected -and $result.ExitCode -eq 0) {
     Write-Success "[SUCCESS] Device connected"
     Write-Host ""
 } else {
