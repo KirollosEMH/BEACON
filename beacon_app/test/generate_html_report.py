@@ -113,9 +113,10 @@ def generate_html_report(log_file, output_file, test_results_json):
     # Get tests directly from the JSON data (already parsed by run_tests.py)
     unit_widget_tests = []
     integration_tests = []
-    test_id_counter = 1
+    unit_test_counter = 1
+    widget_test_counter = 1
     
-    # Process unit tests from JSON
+    # Process unit tests from JSON (services folder tests)
     unit_tests_data = test_data.get("unitTests", [])
     for test in unit_tests_data:
         test_name = test.get('name', 'Unknown Test')
@@ -123,15 +124,15 @@ def generate_html_report(log_file, output_file, test_results_json):
             continue
         
         unit_widget_tests.append({
-            'id': f'UT{test_id_counter:03d}',
+            'id': f'UT{unit_test_counter:03d}',
             'category': 'Unit',
             'description': test_name,
             'status': test.get('status', 'unknown'),
             'error': test.get('error')
         })
-        test_id_counter += 1
+        unit_test_counter += 1
     
-    # Process widget tests from JSON
+    # Process widget tests from JSON (views and widgets folder tests)
     widget_tests_data = test_data.get("widgetTests", [])
     for test in widget_tests_data:
         test_name = test.get('name', 'Unknown Test')
@@ -139,13 +140,13 @@ def generate_html_report(log_file, output_file, test_results_json):
             continue
         
         unit_widget_tests.append({
-            'id': f'WT{test_id_counter:03d}',
+            'id': f'WT{widget_test_counter:03d}',
             'category': 'Widget',
             'description': test_name,
             'status': test.get('status', 'unknown'),
             'error': test.get('error')
         })
-        test_id_counter += 1
+        widget_test_counter += 1
     
     # Add integration scenarios
     integration_scenarios = test_data.get("integrationScenarios", [])

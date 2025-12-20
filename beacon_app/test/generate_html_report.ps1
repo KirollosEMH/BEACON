@@ -58,9 +58,10 @@ function Generate-HtmlReport {
     
     # Process unit tests
     $unitWidgetTests = @()
-    $testIdCounter = 1
+    $unitTestIdCounter = 1
+    $widgetTestIdCounter = 1
     
-    # Process unit tests from JSON
+    # Process unit tests from JSON (services folder)
     $unitTestsData = $testData.unitTests
     foreach ($test in $unitTestsData) {
         $testName = $test.name
@@ -68,16 +69,16 @@ function Generate-HtmlReport {
         if ($testName -like "*loading*") { continue }
         
         $unitWidgetTests += @{
-            id = "UT$($testIdCounter.ToString('D3'))"
+            id = "UT$($unitTestIdCounter.ToString('D3'))"
             category = "Unit"
             description = $testName
             status = if ($test.status) { $test.status } else { "unknown" }
             error = $test.error
         }
-        $testIdCounter++
+        $unitTestIdCounter++
     }
     
-    # Process widget tests from JSON
+    # Process widget tests from JSON (views/widgets folders)
     $widgetTestsData = $testData.widgetTests
     foreach ($test in $widgetTestsData) {
         $testName = $test.name
@@ -85,13 +86,13 @@ function Generate-HtmlReport {
         if ($testName -like "*loading*") { continue }
         
         $unitWidgetTests += @{
-            id = "WT$($testIdCounter.ToString('D3'))"
+            id = "WT$($widgetTestIdCounter.ToString('D3'))"
             category = "Widget"
             description = $testName
             status = if ($test.status) { $test.status } else { "unknown" }
             error = $test.error
         }
-        $testIdCounter++
+        $widgetTestIdCounter++
     }
     
     # Process integration scenarios

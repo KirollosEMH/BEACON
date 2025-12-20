@@ -44,17 +44,44 @@ function Invoke-Command-Logged {
     }
 }
 
-function Parse-FlutterTestMachineOutput {
+function Classify-TestType {
     param(
-        [string]$Output,
-        [string]$TestType = "unit"
+        [string]$PathOrName
     )
     
-    $tests = @()
+    $pathLower = $PathOrName.ToLower()
+    
+    # Check if it's a services test (unit test)
+    if ($pathLower -match 'services[/\\]' -or $pathLower -match 'test[/\\]services') {
+        return 'unit'
+    }
+    
+    # Check if it's a database test (unit test)
+    if ($pathLower -match 'database[/\\]' -or $pathLower -match 'test[/\\]database') {
+        return 'unit'
+    }
+    
+    # Check if it's a views or widgets test (widget test)
+    if ($pathLower -match 'views[/\\]' -or $pathLower -match 'test[/\\]views' -or
+        $pathLower -match 'widgets[/\\]' -or $pathLower -match 'test[/\\]widgets') {
+        return 'widget'
+    }
+    
+    # Default to unit if can't determine
+    return 'unit'
+}
+
+function Parse-FlutterTestMachineOutput {
+    param(
+        [string]$Output
+    )
+    
+    $unitTests = @()
+    $widgetTests = @()
     $testMap = @{}
     
     if (-not $Output) {
-        return $tests
+        return @{ unitTests = $unitTests; widgetTests = $widgetTests }
     }
     
     $lines = $Output -split "`n"
@@ -73,11 +100,15 @@ function Parse-FlutterTestMachineOutput {
                 $testInfo = $event.test
                 $testId = $testInfo.id
                 $testName = $testInfo.name
+                # Get the file path - check root_url first, then url, then name
+                $testUrl = if ($testInfo.root_url) { $testInfo.root_url } elseif ($testInfo.url) { $testInfo.url } else { $testName }
                 
                 if ($null -ne $testId) {
+                    # Classify based on URL/path or test name
+                    $classifiedType = Classify-TestType -PathOrName $testUrl
                     $testMap[$testId] = @{
                         name = $testName
-                        type = $TestType
+                        type = $classifiedType
                         status = "running"
                         duration = 0
                         error = $null
@@ -105,6 +136,8 @@ function Parse-FlutterTestMachineOutput {
                 
                 if ($testMap.ContainsKey($testId)) {
                     $testMap[$testId].error = if ($errorMsg.Length -gt 500) { $errorMsg.Substring(0, 500) } else { $errorMsg }
+                    # Mark test as failed if an error occurred (even after testDone with success)
+                    $testMap[$testId].status = 'fail'
                 }
             }
         }
@@ -113,17 +146,22 @@ function Parse-FlutterTestMachineOutput {
         }
     }
     
-    # Convert map to list, filtering out setup/teardown tests
+    # Convert map to lists, filtering out setup/teardown tests
     foreach ($testId in $testMap.Keys) {
         $testInfo = $testMap[$testId]
         # Skip loading/setup tests
         if ($testInfo.name -like "loading *" -or $testInfo.status -eq 'running') {
             continue
         }
-        $tests += $testInfo
+        
+        if ($testInfo.type -eq 'unit') {
+            $unitTests += $testInfo
+        } else {
+            $widgetTests += $testInfo
+        }
     }
     
-    return ,$tests
+    return @{ unitTests = $unitTests; widgetTests = $widgetTests }
 }
 
 # Main execution
@@ -255,46 +293,34 @@ $unitTestsParsed = @()
 $widgetTestsParsed = @()
 
 # ================================
-# Step 5: Run Unit Tests
+# Step 5: Run All Unit and Widget Tests
 # ================================
-Write-Warning "[STEP 5] Running unit tests..."
-$unitTestStart = Get-Date
+Write-Warning "[STEP 5] Running all unit and widget tests..."
+$testStart = Get-Date
 
-$unitResult = Invoke-Command-Logged -Command "flutter test --machine" -LogFile $LogFile
-$unitTestDuration = ((Get-Date) - $unitTestStart).TotalSeconds
+$testResult = Invoke-Command-Logged -Command "flutter test --machine" -LogFile $LogFile
+$testDuration = ((Get-Date) - $testStart).TotalSeconds
 
-# Parse unit test results
-$unitTestsParsed = Parse-FlutterTestMachineOutput -Output $unitResult.Output -TestType "unit"
+# Parse test results with automatic classification
+$parsedResults = Parse-FlutterTestMachineOutput -Output $testResult.Output
+$unitTestsParsed = $parsedResults.unitTests
+$widgetTestsParsed = $parsedResults.widgetTests
 
-if ($unitResult.ExitCode -eq 0 -or $unitResult.ExitCode -eq 1) {
-    Write-Success "[SUCCESS] Unit tests completed in $([math]::Round($unitTestDuration, 2)) seconds"
-    Write-Info "[INFO] Found $($unitTestsParsed.Count) unit tests"
+if ($testResult.ExitCode -eq 0 -or $testResult.ExitCode -eq 1) {
+    Write-Success "[SUCCESS] Tests completed in $([math]::Round($testDuration, 2)) seconds"
+    Write-Info "[INFO] Found $($unitTestsParsed.Count) unit tests (services)"
+    Write-Info "[INFO] Found $($widgetTestsParsed.Count) widget tests (views/widgets)"
     Write-Host ""
 } else {
-    Write-Error "[ERROR] Unit tests failed"
+    Write-Error "[ERROR] Tests failed"
     Write-Host ""
 }
 
 # ================================
-# Step 6: Run Widget Tests
+# Step 6: (Skipped - tests already classified above)
 # ================================
-Write-Warning "[STEP 6] Running widget tests..."
-$widgetTestStart = Get-Date
-
-$widgetResult = Invoke-Command-Logged -Command "flutter test test/widgets/ --machine" -LogFile $LogFile
-$widgetTestDuration = ((Get-Date) - $widgetTestStart).TotalSeconds
-
-# Parse widget test results
-$widgetTestsParsed = Parse-FlutterTestMachineOutput -Output $widgetResult.Output -TestType "widget"
-
-if ($widgetResult.ExitCode -eq 0 -or $widgetResult.ExitCode -eq 1) {
-    Write-Success "[SUCCESS] Widget tests completed in $([math]::Round($widgetTestDuration, 2)) seconds"
-    Write-Info "[INFO] Found $($widgetTestsParsed.Count) widget tests"
-    Write-Host ""
-} else {
-    Write-Error "[ERROR] Widget tests failed"
-    Write-Host ""
-}
+Write-Warning "[STEP 6] Test classification complete (services=UT, views/widgets=WT)"
+Write-Host ""
 
 # ================================
 # Step 7-11: Run Integration Test Scenarios with Recordings

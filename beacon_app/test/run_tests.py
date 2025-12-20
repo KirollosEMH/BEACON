@@ -46,12 +46,41 @@ def run_command(command, log_file=None, shell=True):
         return f"Error: {str(e)}", 1
 
 
+def classify_test_type(test_name):
+    """Classify test type based on the test name/path.
+    - Services folder tests → Unit tests
+    - Database folder tests → Unit tests
+    - Views and Widgets folder tests → Widget tests
+    """
+    test_name_lower = test_name.lower()
+    
+    # Check if it's from services folder → Unit test
+    if '/services/' in test_name_lower or '\\services\\' in test_name_lower or 'service_test' in test_name_lower:
+        return 'unit'
+    # Check if it's from database folder → Unit test
+    elif '/database/' in test_name_lower or '\\database\\' in test_name_lower:
+        return 'unit'
+    # Check if it's from views or widgets folder → Widget test
+    elif '/views/' in test_name_lower or '\\views\\' in test_name_lower:
+        return 'widget'
+    elif '/widgets/' in test_name_lower or '\\widgets\\' in test_name_lower:
+        return 'widget'
+    elif 'widget_test' in test_name_lower:
+        return 'widget'
+    elif '_test.dart' in test_name_lower and ('screen' in test_name_lower or 'view' in test_name_lower):
+        return 'widget'
+    else:
+        # Default to widget for anything else (most Flutter tests are widget tests)
+        return 'widget'
+
+
 def parse_flutter_test_machine_output(output, test_type="unit"):
-    tests = []
+    unit_tests = []
+    widget_tests = []
     test_map = {}  # Map testID to test info
     
     if not output:
-        return tests
+        return unit_tests, widget_tests
     
     # Split by newlines and parse each JSON object
     for line in output.split('\n'):
@@ -74,11 +103,14 @@ def parse_flutter_test_machine_output(output, test_type="unit"):
             test_info = event.get('test', {})
             test_id = test_info.get('id')
             test_name = test_info.get('name', 'Unknown Test')
+            test_url = test_info.get('url', '')  # Get the file path
             
             if test_id is not None:
+                # Classify based on URL/path or test name
+                classified_type = classify_test_type(test_url if test_url else test_name)
                 test_map[test_id] = {
                     "name": test_name,
-                    "type": test_type,
+                    "type": classified_type,
                     "status": "running",
                     "duration": 0,
                     "error": None
@@ -105,15 +137,21 @@ def parse_flutter_test_machine_output(output, test_type="unit"):
             
             if test_id in test_map:
                 test_map[test_id]['error'] = error_msg[:500]  # Truncate long errors
+                # Mark test as failed if an error occurred (even after testDone with success)
+                test_map[test_id]['status'] = 'fail'
     
-    # Convert map to list, filtering out setup/teardown tests
+    # Convert map to lists, filtering out setup/teardown tests
     for test_id, test_info in test_map.items():
         # Skip loading/setup tests
         if test_info['name'].startswith('loading ') or test_info['status'] == 'running':
             continue
-        tests.append(test_info)
+        
+        if test_info['type'] == 'unit':
+            unit_tests.append(test_info)
+        else:
+            widget_tests.append(test_info)
     
-    return tests
+    return unit_tests, widget_tests
 
 
 def main():
@@ -250,48 +288,34 @@ def main():
     # Variables to store parsed test results
     unit_tests_parsed = []
     widget_tests_parsed = []
-    unit_test_output = ""
-    widget_test_output = ""
+    all_test_output = ""
 
     # ================================
-    # Step 5: Run Unit Tests (No Recording)
+    # Step 5: Run All Unit & Widget Tests (No Recording)
     # ================================
-    print_colored("[STEP 5] Running unit tests...", Colors.YELLOW)
-    unit_test_start = time.time()
+    print_colored("[STEP 5] Running all unit and widget tests...", Colors.YELLOW)
+    test_start = time.time()
     
-    unit_test_output, unit_code = run_command("flutter test --machine", LOG_FILE)
-    unit_test_duration = time.time() - unit_test_start
+    all_test_output, test_code = run_command("flutter test --machine", LOG_FILE)
+    test_duration = time.time() - test_start
     
-    # Parse unit test results
-    unit_tests_parsed = parse_flutter_test_machine_output(unit_test_output, "unit")
+    # Parse all test results - now returns tuple (unit_tests, widget_tests)
+    unit_tests_parsed, widget_tests_parsed = parse_flutter_test_machine_output(all_test_output, "unit")
+    total_tests = len(unit_tests_parsed) + len(widget_tests_parsed)
     
-    if unit_code == 0 or unit_code == 1:  # 1 means some tests failed but ran
-        print_colored(f"[SUCCESS] Unit tests completed in {unit_test_duration:.2f} seconds", Colors.GREEN)
-        print_colored(f"[INFO] Found {len(unit_tests_parsed)} unit tests", Colors.WHITE)
+    if test_code == 0 or test_code == 1:  # 1 means some tests failed but ran
+        print_colored(f"[SUCCESS] Tests completed in {test_duration:.2f} seconds", Colors.GREEN)
+        print_colored(f"[INFO] Found {total_tests} tests (Unit: {len(unit_tests_parsed)}, Widget: {len(widget_tests_parsed)})", Colors.WHITE)
         print()
     else:
-        print_colored("[ERROR] Unit tests failed", Colors.RED)
+        print_colored("[ERROR] Tests failed", Colors.RED)
         print()
 
     # ================================
-    # Step 6: Run Widget Tests (No Recording)
+    # Step 6: Skipped (tests already run in Step 5)
     # ================================
-    print_colored("[STEP 6] Running widget tests...", Colors.YELLOW)
-    widget_test_start = time.time()
-    
-    widget_test_output, widget_code = run_command("flutter test test/widgets/ --machine", LOG_FILE)
-    widget_test_duration = time.time() - widget_test_start
-    
-    # Parse widget test results
-    widget_tests_parsed = parse_flutter_test_machine_output(widget_test_output, "widget")
-    
-    if widget_code == 0 or widget_code == 1:
-        print_colored(f"[SUCCESS] Widget tests completed in {widget_test_duration:.2f} seconds", Colors.GREEN)
-        print_colored(f"[INFO] Found {len(widget_tests_parsed)} widget tests", Colors.WHITE)
-        print()
-    else:
-        print_colored("[ERROR] Widget tests failed", Colors.RED)
-        print()
+    print_colored("[STEP 6] All tests already executed in Step 5", Colors.YELLOW)
+    print()
 
     # ================================
     # Step 7-11: Run Integration Test Scenarios with Recordings
@@ -430,7 +454,7 @@ def main():
         "videos": scenario_videos
     }
 
-    # Calculate unit test summary from parsed tests
+    # Calculate test summary from unit tests
     for test in unit_tests_parsed:
         test_results["summary"]["totalTests"] += 1
         if test["status"] == "pass":
@@ -440,7 +464,7 @@ def main():
         elif test["status"] == "skip":
             test_results["summary"]["skipped"] += 1
 
-    # Calculate widget test summary from parsed tests
+    # Calculate test summary from widget tests
     for test in widget_tests_parsed:
         test_results["summary"]["totalTests"] += 1
         if test["status"] == "pass":
